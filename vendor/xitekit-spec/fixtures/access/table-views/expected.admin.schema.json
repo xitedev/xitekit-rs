@@ -1,0 +1,83 @@
+{
+  "$v": 1,
+  "actions": [],
+  "buttons": {
+    "global": [],
+    "row": []
+  },
+  "columns": [
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "sortable": true,
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "filterable": true,
+      "name": "status",
+      "title": "Status",
+      "type": "text"
+    },
+    {
+      "filterable": true,
+      "name": "phone",
+      "sortable": true,
+      "title": "Phone",
+      "type": "text"
+    },
+    {
+      "filterable": true,
+      "name": "internal_code",
+      "sortable": true,
+      "title": "Internal code",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/items",
+  "filters": [
+    {
+      "name": "status",
+      "strategy": "exact",
+      "title": "Status",
+      "type": "text"
+    },
+    {
+      "name": "phone",
+      "strategy": "exact",
+      "title": "Phone",
+      "type": "text"
+    },
+    {
+      "name": "internal_code",
+      "strategy": "prefix",
+      "title": "Internal code",
+      "type": "text"
+    }
+  ],
+  "id": "items",
+  "kind": "table",
+  "pagination": {
+    "perPage": 25
+  },
+  "selectable": false,
+  "sort": {
+    "allowed": [
+      "id",
+      "name",
+      "phone",
+      "internal_code"
+    ],
+    "default": "id"
+  },
+  "title": "Items",
+  "views": {
+    "max": 2
+  }
+}

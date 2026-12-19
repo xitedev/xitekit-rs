@@ -1,0 +1,30 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: the stored name is in NFD (e + U+0301); with foldAccents resume matches it, since both sides are decomposed before the marks go.",
+  "expected_ids": [
+    15
+  ],
+  "expected_ignored": [],
+  "id": "search/fold/decomposed",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "text stored decomposed folds too",
+  "url": "/products?search=resume"
+}

@@ -1354,6 +1354,9 @@ fn the_sql_condition_refuses_what_it_does_not_implement() {
     let engine = SearchSpec::fields(["name"]).engine();
     assert_eq!(sql_problem(&engine), Some("the `engine` driver"));
     assert!(sql_condition(&engine, "brake", never).is_err());
+    let folded = SearchSpec::fields(["name"]).fold_accents(true);
+    assert_eq!(sql_problem(&folded), Some("`foldAccents`"));
+    assert!(sql_condition(&folded, "cafe", never).is_err());
     for bad in ["lower(name)", "Name", "a.b.c", "name; drop"] {
         assert!(
             sql_condition(&SearchSpec::fields([bad]), "brake", never).is_err(),

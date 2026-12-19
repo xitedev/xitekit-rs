@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "filters": {
+      "status": "draft"
+    },
+    "ignored": [
+      {
+        "param": "filter[internal_code]",
+        "reason": "unknown"
+      },
+      {
+        "param": "sort",
+        "reason": "unknown",
+        "value": "-internal_code"
+      },
+      {
+        "param": "filter[phone]",
+        "reason": "masked"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "name",
+    "total": 2
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "phone": {
+          "masked": true,
+          "v": "•••• 4567"
+        },
+        "status": {
+          "v": "draft"
+        }
+      },
+      "key": 1
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        },
+        "phone": {
+          "v": null
+        },
+        "status": {
+          "v": "draft"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

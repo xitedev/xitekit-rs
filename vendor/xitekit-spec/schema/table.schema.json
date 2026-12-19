@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.6.0/schema/table.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.7.0/schema/table.schema.json",
   "title": "Table",
   "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `includes`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
   "type": "object",
@@ -127,6 +127,12 @@
         "$ref": "common.schema.json#/$defs/name"
       }
     },
+    "export": {
+      "$ref": "#/$defs/export"
+    },
+    "views": {
+      "$ref": "#/$defs/views"
+    },
     "breadcrumbs": {
       "type": "array",
       "items": {
@@ -251,6 +257,239 @@
           "additionalProperties": false
         }
       ]
+    },
+    "export": {
+      "title": "TableExport",
+      "description": "D245: the table offers `GET {endpoint}/export?format=…` with the table's own query (`filter[...]`, `search`, `search[...]`, `strict`, `sort`; `page` and `perPage` are ignored) and an optional `selection=1`. Sent only to an actor who holds the table's export ability, which is not `see` and is off by default; without `export` there is no export control and the endpoint answers `404`. The file holds exactly the rows, columns and masks the actor's table would show, never a hidden or `sensitive` value in clear, never more than `maxRows` rows (a larger result is a `422` under `export` before any byte of the file), with formula injection neutralised (CSV: a `'` before a text cell that starts with `=`, `+`, `-`, `@`, U+0009 or U+000D after optional spaces; XLSX: text only as string cells, never formulas).",
+      "type": "object",
+      "required": [
+        "formats"
+      ],
+      "properties": {
+        "formats": {
+          "description": "File formats offered, in the order the renderer lists them.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ]
+          }
+        },
+        "maxRows": {
+          "description": "Most rows one export may hold (default 10000). A result with more rows is refused with `422` under `export` (`ui.table.export.too_many`), never cut.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "delimiter": {
+          "description": "CSV field separator (default `,`). `;` suits spreadsheets whose locale uses a decimal comma.",
+          "enum": [
+            ",",
+            ";"
+          ]
+        },
+        "filename": {
+          "description": "Base of the file name, without extension or date. The server appends `-YYYY-MM-DD` (UTC) and the extension; without it the base is the table `id`. Plain text, 1 to 80 code points, no control character, none of `/ \\\\ : * ? \" < > |`, not starting with `.`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^./\\\\:*?\"<>|\\u0000-\\u001f\\u007f-\\u009f][^/\\\\:*?\"<>|\\u0000-\\u001f\\u007f-\\u009f]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewState": {
+      "title": "TableViewState",
+      "description": "D246: the query pairs a saved view restores, as a decoded query string yields them (`URLSearchParams` order, duplicates kept for list filters), with bare keys only (D72 item 2): `filter[...]` (any bracket suffix), `search`, `search[...]`, `strict`, `sort` and `perPage`. Never `page`, a selection, a token (D66), a locked value, a handle or a namespaced key. At most 100 pairs, a value of at most 1000 code points without control characters, and 4096 bytes of UTF-8 in all keys and values together (`check:schema`). Applied as an ordinary query: the server checks every pair as it checks the address (D36 to D42, D48, D208, D209).",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "pattern": "^(filter\\[[^\\[\\]]+\\](\\[[^\\[\\]]*\\])?|search(\\[[^\\[\\]]+\\])?|strict|sort|perPage)$"
+          },
+          {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2,
+        "items": false
+      }
+    },
+    "viewStateInput": {
+      "title": "TableViewStateInput",
+      "description": "D246: the pairs a client asks a view to keep, usually the current page query of the table. Any key is accepted on the wire; the server keeps only the pairs `#/$defs/viewState` allows and the actor may use now, and lists every other pair in `meta.ignored` of the answer (never a `422` for a key). More than 100 pairs, more than 4096 bytes of UTF-8 in all keys and values together, or a control character in a filter value (D41 item 4, after the blank test and trim of D37) is a `422` under `state`.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2,
+        "items": false
+      }
+    },
+    "views": {
+      "title": "TableViews",
+      "description": "D246: the actor may save the table's state as named personal views (`GET`, `POST {endpoint}/views`, `GET`, `PUT`, `DELETE {endpoint}/views/{id}`); without `views` the endpoints answer `404`. A page table, or a lazy dashboard table widget with `features.history` (D72); never an embedded widget.",
+      "type": "object",
+      "properties": {
+        "max": {
+          "description": "Most views one actor keeps for this table (default 20). Saving one more is a `422` under `name` (`ui.table.views.limit`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "defaultState": {
+          "description": "The state of the actor's default view, already reduced to the pairs the actor may use now. Sent only when the actor has a default view and at least one pair remains. A renderer applies it once, with a history `replace`, when the page URL (or, for a widget, its namespace) holds no key of the table; never when it holds one.",
+          "$ref": "#/$defs/viewState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewId": {
+      "title": "TableViewId",
+      "description": "D246: an opaque id issued by the server (at least 96 random bits or a MACed reference), never a sequence number. Bound to the actor, the tenant and the table: any other id, another actor's, another tenant's or another table's answers the same bare `404`.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$"
+    },
+    "viewName": {
+      "title": "TableViewName",
+      "description": "D246: plain text, 1 to 60 code points after the server trims Unicode White_Space, no control character, unique among the actor's views of the table (compared after the trim, exactly). Shown escaped.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "view": {
+      "title": "TableView",
+      "description": "D246: one saved view as the server answers it. `state` is reduced to the pairs the actor may use now (pairs that became invalid stay out of every answer).",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "default",
+        "state"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/viewId"
+        },
+        "name": {
+          "$ref": "#/$defs/viewName"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/viewState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewList": {
+      "title": "TableViewList",
+      "description": "D246: `GET {endpoint}/views` answers the actor's own views of this table, oldest first, with `Cache-Control: no-store`.",
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/view"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewSaveRequest": {
+      "title": "TableViewSaveRequest",
+      "description": "D246: body of `POST {endpoint}/views`. `default: true` makes it the actor's default view and clears the mark on the previous one.",
+      "type": "object",
+      "required": [
+        "name",
+        "state"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/viewStateInput"
+        },
+        "default": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewUpdateRequest": {
+      "title": "TableViewUpdateRequest",
+      "description": "D246: body of `PUT {endpoint}/views/{id}`; a key left out keeps its value. `default: false` clears the mark.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/viewStateInput"
+        },
+        "default": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "viewSaveResponse": {
+      "title": "TableViewSaveResponse",
+      "description": "D246: answer of a successful `POST` (`201`) or `PUT` (`200`) of a view, with `Cache-Control: no-store`. The server stores only the pairs valid for the actor now; `meta.ignored` lists the ones it dropped, with the reasons of a table query (`table-data.schema.json#/$defs/ignored`; `page` is `not_allowed`, any other key a view never keeps `unknown`), in the order sent. Absent when none was dropped.",
+      "type": "object",
+      "required": [
+        "view"
+      ],
+      "properties": {
+        "view": {
+          "$ref": "#/$defs/view"
+        },
+        "meta": {
+          "type": "object",
+          "required": [
+            "ignored"
+          ],
+          "properties": {
+            "ignored": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "table-data.schema.json#/$defs/ignored"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

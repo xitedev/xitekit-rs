@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term іжак does not match Їжак.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/fold/yi",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Ukrainian ї never folds to і",
+  "url": "/products?search=%D1%96%D0%B6%D0%B0%D0%BA"
+}

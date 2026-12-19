@@ -1,0 +1,30 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents Ł has no canonical decomposition, so łodz matches Łódź (ó folds) and lodz would not.",
+  "expected_ids": [
+    12
+  ],
+  "expected_ignored": [],
+  "id": "search/fold/no-decomposition",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Letters without a decomposition stay",
+  "url": "/products?search=%C5%82odz"
+}

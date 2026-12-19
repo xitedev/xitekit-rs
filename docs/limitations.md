@@ -26,3 +26,19 @@ What the crates leave to the application, and the rules the types leave to the s
   per type, command scope and kind, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder
   output against the schemas.
+
+- Table export (D245): the file is built in memory and answered whole, bounded by `maxRows`
+  (at most 100000); streaming from a database cursor and queued exports to storage are not
+  offered. The XLSX writer covers what the spec allows (inline strings, numbers, dates) and no
+  styling. Counting, reading and ordering the rows, the audit log and the routes of unknown
+  table ids stay the application's. A column with `dependsOnSensitive` is exported as the
+  actor sees it on the page; only `sensitive` columns take a file mask (D245 names only those).
+- Accent folding (D247): `SearchSpec::fold_accents` and `fold_accents` are offered; the
+  adapter's `sql` search condition refuses a spec that folds (fail closed) until it builds the
+  per-dialect expression, so an application folds through its own query or an engine.
+- Saved views (D246): page tables only; a lazy dashboard table widget with `features.history`
+  has no views endpoints yet. Deleting views with their user, membership or table is the
+  application's (`ViewStore::delete`, or a cascade on its own tables). The view limit is
+  counted then inserted, so saves at the same instant may pass it; a racing default leaves
+  two stored defaults until the next default write, and reads report only the newest.
+

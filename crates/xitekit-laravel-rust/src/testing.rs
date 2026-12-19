@@ -35,6 +35,7 @@ use serde_json::Value;
 pub mod cases;
 #[cfg(feature = "model-options")]
 mod database;
+mod export_file;
 
 #[cfg(feature = "model-options")]
 pub use database::{TEST_DATABASE_URL, TestDatabase, TestEngine};

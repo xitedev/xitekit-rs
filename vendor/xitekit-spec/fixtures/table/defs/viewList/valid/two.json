@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "default": false,
+      "id": "Vw3kQ9zT1xY7pL2m",
+      "name": "Drafts",
+      "state": [
+        [
+          "filter[status]",
+          "draft"
+        ],
+        [
+          "sort",
+          "name"
+        ]
+      ]
+    },
+    {
+      "default": true,
+      "id": "Vw3kQ9zT1xY7pL2n",
+      "name": "Mine",
+      "state": [
+        [
+          "filter[status]",
+          "draft"
+        ],
+        [
+          "sort",
+          "name"
+        ]
+      ]
+    }
+  ]
+}

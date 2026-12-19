@@ -314,7 +314,7 @@ mod sql {
 
     /// The first part of `spec` the `sql` condition does not implement, if any: an `engine`
     /// driver, a mode other than `hybrid`, `strictToggle`, `relations`, `allowlist`,
-    /// `keyExact`, `splitByComma` or `normalize`.
+    /// `keyExact`, `splitByComma`, `normalize` or `foldAccents`.
     #[must_use]
     pub fn sql_problem(spec: &SearchSpec) -> Option<&'static str> {
         let unsupported = [
@@ -339,6 +339,8 @@ mod sql {
                     .is_some_and(|normalize| !normalize.is_empty()),
                 "`normalize`",
             ),
+            // D247: folding needs a per-dialect expression the sql condition does not build.
+            (spec.folds_accents(), "`foldAccents`"),
         ];
         unsupported
             .iter()

@@ -352,3 +352,56 @@ their own hits (Meilisearch `maxTotalHits`, 1000 by default) must allow the larg
 is_integer)` (feature `model-options`) is the `sql` driver's condition over root columns (no
 relations, allowlist or normalizers yet), the one `ModelOptions` uses; model options refuse an
 `engine` spec.
+
+## Export to CSV and XLSX (D245)
+
+`Table::export(TableExport::new([ExportFormat::Csv, ExportFormat::Xlsx]).max_rows(5000).can("items.export"))`
+offers `GET {endpoint}/export?format=csv|xlsx` with the table's own query. The export ability is
+its own: an actor who sees the table but lacks it gets no `export` key and a `403`. The handler
+checks the table's ability and scope first, as for the data call, then:
+
+```rust,ignore
+let export = xitekit_laravel_rust::export_request(&request, &table, &actor_key).await?;
+let rows = query_rows(&scope, &export.query, export.query.order(&table, "id")); // no page
+export.check_count(&table, rows.len() as u64)?; // 422 under `export` over maxRows
+let mut file = export.file(&table)?;
+file.push(&TableData::new(build_rows(rows), export.query.meta(total)))?;
+log(export.audit(&table, &actor_key, tenant, file.rows()));
+Ok(export.answer(file))
+```
+
+With `selection=1` (`export.selection`) read each selected key again through the scope and the
+query: a key the actor no longer reaches gives no row. The file holds exactly what
+`Table::visible_data` sends: hidden columns are absent, masked cells are their mask, and a
+`sensitive` column is written as its `Column::sensitive_mask` for every actor (a file leaves the
+application's access control). CSV text cells that start like a formula get a leading `'`; XLSX
+cells are values only. The file is built in memory, bounded by `maxRows`.
+
+## Saved views (D246)
+
+`Table::views(TableViews::new().max(10))` with the adapter feature `table-views`. Create the
+table in a migration with `xitekit_laravel_rust::views::schema::migrate(tx)`, then route
+`GET`/`POST {endpoint}/views` and `GET`/`PUT`/`DELETE {endpoint}/views/{id}` (under the web
+middleware, so writes need the CSRF token) to:
+
+```rust,ignore
+let owner = ViewOwner::new("App\\Models\\User", user.id.to_string()).tenant(tenant_id);
+views_answer(&mut request, &table, &owner, &DbViews, id.as_deref()).await
+```
+
+Views are personal: a view of another user, tenant or table, an unknown or a deleted id are the
+same bare `404`. A save keeps only the pairs the actor may use now and lists the others in
+`meta.ignored`; every answer reduces the stored state again. On the page visit fill the default
+view: `views.default_state(&table, &default_view_state(&DbViews, &owner, &table.id).await?)`.
+Implement `ViewStore` to keep views elsewhere. Use `trim_strings()`, which leaves `state.*`
+untrimmed so a value ending in a NUL byte is refused rather than trimmed.
+
+## Order and accent folding (D247)
+
+Order every data call, widget table and export by `query.order(&table, key)`: the sort keys with
+NULLs last in both directions (`Column::sort_nulls_first()` opts a column out), then the key
+ascending, so pages never overlap. `OrderKey::sql(expr, SqlDialect::Postgres)` writes the
+`ORDER BY` term for PostgreSQL, MySQL or SQLite. `SearchSpec::folds_accents()` asks for
+accent-insensitive search over Latin letters; `xitekit_core::fold_accents` folds a term or a
+stored value the same way (Cyrillic `й`, `ї`, `ё`, `ў` are kept).
+

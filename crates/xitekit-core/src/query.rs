@@ -873,6 +873,45 @@ impl TableQuery {
             .join(",")
     }
 
+    /// D247: the full order of the rows: the applied [`sort`](Self::sort) keys, each with NULLs
+    /// last in both directions (first for a column built with
+    /// [`Column::sort_nulls_first`](crate::Column::sort_nulls_first)), then the resource key
+    /// `key` ascending unless the sort already ends with it, so equal values keep one order and
+    /// pages neither repeat nor skip a row. Order the data call, a widget table and an export by
+    /// it; [`OrderKey::sql`] writes each key for a database.
+    #[must_use]
+    pub fn order(&self, table: &Table, key: &str) -> Vec<OrderKey> {
+        let nulls_first = |sort_key: &str| {
+            table
+                .columns
+                .iter()
+                .flat_map(|column| std::iter::once(column).chain(column.columns.iter().flatten()))
+                .find(|column| {
+                    column.name == sort_key
+                        || column.sortable.as_ref().and_then(serde_json::Value::as_str)
+                            == Some(sort_key)
+                })
+                .is_some_and(|column| column.sort_nulls_first)
+        };
+        let mut order: Vec<OrderKey> = self
+            .sort
+            .iter()
+            .map(|sort| OrderKey {
+                key: sort.key.clone(),
+                descending: sort.descending,
+                nulls_first: nulls_first(&sort.key),
+            })
+            .collect();
+        if order.last().is_none_or(|last| last.key != key) {
+            order.push(OrderKey {
+                key: key.to_owned(),
+                descending: false,
+                nulls_first: false,
+            });
+        }
+        order
+    }
+
     /// Rows to skip: `(page − 1) × per_page`, saturating.
     #[must_use]
     pub fn offset(&self) -> u64 {
@@ -1389,4 +1428,63 @@ fn decode(text: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// One key of the rows' order (D247, [`TableQuery::order`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OrderKey {
+    /// The sort key (a column's sort key, or the resource key).
+    pub key: String,
+    /// Descending.
+    pub descending: bool,
+    /// NULLs come first (in both directions); else last.
+    pub nulls_first: bool,
+}
+
+/// A database for [`OrderKey::sql`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SqlDialect {
+    /// PostgreSQL: `NULLS LAST` / `NULLS FIRST`.
+    Postgres,
+    /// MySQL and MariaDB: `x IS NULL` as the key before `x`.
+    MySql,
+    /// SQLite: `x IS NULL` as the key before `x`.
+    Sqlite,
+}
+
+impl OrderKey {
+    /// The `ORDER BY` terms of this key for `expression`, the application's own SQL for the
+    /// column (never text from the request): PostgreSQL `x ASC NULLS LAST`, MySQL, MariaDB and
+    /// SQLite `x IS NULL ASC, x ASC`.
+    #[must_use]
+    pub fn sql(&self, expression: &str, dialect: SqlDialect) -> String {
+        let direction = if self.descending { "DESC" } else { "ASC" };
+        match dialect {
+            SqlDialect::Postgres => {
+                let nulls = if self.nulls_first { "FIRST" } else { "LAST" };
+                format!("{expression} {direction} NULLS {nulls}")
+            }
+            SqlDialect::MySql | SqlDialect::Sqlite => {
+                let nulls = if self.nulls_first { "DESC" } else { "ASC" };
+                format!("{expression} IS NULL {nulls}, {expression} {direction}")
+            }
+        }
+    }
+
+    /// Compare two values of this key in memory, NULL (`None`) placed as the key says.
+    #[must_use]
+    pub fn compare<T: Ord>(&self, a: Option<T>, b: Option<T>) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (a, b) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) if self.nulls_first => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) if self.nulls_first => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(a), Some(b)) if self.descending => b.cmp(&a),
+            (Some(a), Some(b)) => a.cmp(&b),
+        }
+    }
 }

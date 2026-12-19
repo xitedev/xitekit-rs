@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "export": {
+        "format": "csv",
+        "rows": [
+          [
+            {
+              "s": "a"
+            }
+          ]
+        ]
+      },
+      "id": "csv",
+      "status": 200
+    }
+  ]
+}

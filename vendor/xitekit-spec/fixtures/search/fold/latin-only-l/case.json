@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term lodz does not match Łódź: ł is a letter of its own, not l with a mark (the default PostgreSQL unaccent rules map it to l and do not conform).",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/fold/latin-only-l",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "ł has no decomposition, so lodz does not match Łódź",
+  "url": "/products?search=lodz"
+}

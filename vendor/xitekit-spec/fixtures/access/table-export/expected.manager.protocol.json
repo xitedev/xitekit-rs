@@ -1,0 +1,250 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bad-format",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unknown-table",
+      "status": 404
+    },
+    {
+      "export": {
+        "format": "csv",
+        "rows": [
+          [
+            "ID",
+            "Name",
+            "Note",
+            "Phone",
+            "Status"
+          ],
+          [
+            "2",
+            "Beta Gadget",
+            "'+1 shipping",
+            "•••• 0143",
+            "published"
+          ],
+          [
+            "5",
+            "Epsilon Kit",
+            "'-2 discount",
+            "",
+            "archived"
+          ],
+          [
+            "1",
+            "Alpha Widget",
+            "'=HYPERLINK(\"https://example.com/x\",\"open\")",
+            "•••• 4567",
+            "draft"
+          ],
+          [
+            "6",
+            "Zeta Set",
+            "Plain, \"quoted\" note",
+            "•••• 0111",
+            "draft"
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.csv\"; filename*=UTF-8''items-2026-12-04.csv",
+        "Content-Type": "text/csv; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "csv",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "xlsx",
+        "rows": [
+          [
+            {
+              "s": "ID"
+            },
+            {
+              "s": "Name"
+            },
+            {
+              "s": "Note"
+            },
+            {
+              "s": "Phone"
+            },
+            {
+              "s": "Status"
+            }
+          ],
+          [
+            {
+              "n": "6"
+            },
+            {
+              "s": "Zeta Set"
+            },
+            {
+              "s": "Plain, \"quoted\" note"
+            },
+            {
+              "s": "•••• 0111"
+            },
+            {
+              "s": "draft"
+            }
+          ],
+          [
+            {
+              "n": "1"
+            },
+            {
+              "s": "Alpha Widget"
+            },
+            {
+              "s": "=HYPERLINK(\"https://example.com/x\",\"open\")"
+            },
+            {
+              "s": "•••• 4567"
+            },
+            {
+              "s": "draft"
+            }
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.xlsx\"; filename*=UTF-8''items-2026-12-04.xlsx",
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "xlsx",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "csv",
+        "rows": [
+          [
+            "ID",
+            "Name",
+            "Note",
+            "Phone",
+            "Status"
+          ],
+          [
+            "1",
+            "Alpha Widget",
+            "'=HYPERLINK(\"https://example.com/x\",\"open\")",
+            "•••• 4567",
+            "draft"
+          ],
+          [
+            "6",
+            "Zeta Set",
+            "Plain, \"quoted\" note",
+            "•••• 0111",
+            "draft"
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.csv\"; filename*=UTF-8''items-2026-12-04.csv",
+        "Content-Type": "text/csv; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "csv-hidden-sort",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.status": [
+            "Status: invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-invalid",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "count": 1,
+        "showSelected": false
+      },
+      "id": "select",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "xlsx",
+        "rows": [
+          [
+            {
+              "s": "ID"
+            },
+            {
+              "s": "Name"
+            },
+            {
+              "s": "Note"
+            },
+            {
+              "s": "Phone"
+            },
+            {
+              "s": "Status"
+            }
+          ],
+          [
+            {
+              "n": "1"
+            },
+            {
+              "s": "Alpha Widget"
+            },
+            {
+              "s": "=HYPERLINK(\"https://example.com/x\",\"open\")"
+            },
+            {
+              "s": "•••• 4567"
+            },
+            {
+              "s": "draft"
+            }
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.xlsx\"; filename*=UTF-8''items-2026-12-04.xlsx",
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "selection",
+      "status": 200
+    }
+  ]
+}

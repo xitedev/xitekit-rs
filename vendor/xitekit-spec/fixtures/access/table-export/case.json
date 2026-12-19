@@ -1,0 +1,106 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "6a.3",
+    "8.1"
+  ],
+  "description": "D245: the export ability (items.export) is apart from see: readonly sees the table and gets 403 on every export call that passes the 400 and 404 checks, and no export key in its schema. Manager (team 10) exports only its team's rows, the phone only as its mask and without the hidden internal_code column, which is also ignored as a sort key; admin's unfiltered export has 6 rows, more than maxRows 4, so it is a 422 before any byte. page and perPage are ignored, NULL notes sort last, the key breaks ties (D247), formula-like notes and phones get a leading ' in CSV and stay string cells in XLSX, a selection keeps only keys inside the scope, an invalid filter value is a 422, and every answer is no-store.",
+  "id": "access/table-export",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "hidden column name and values",
+      "values": [
+        "internal_code",
+        "Internal code",
+        "AC-00"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "raw sensitive values",
+      "values": [
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "+12025550111",
+        "380501234567",
+        "2025550143"
+      ]
+    },
+    {
+      "actors": [
+        "admin"
+      ],
+      "reason": "raw sensitive values in the export file (admin sees them unmasked on the table page)",
+      "steps": [
+        "no-header",
+        "bad-format",
+        "unknown-table",
+        "csv",
+        "xlsx",
+        "csv-hidden-sort",
+        "filter-invalid",
+        "selection"
+      ],
+      "values": [
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "+12025550111",
+        "380501234567",
+        "2025550143"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows outside the actor's scope",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "@SUM(A1:A2)"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "no export without the export ability (the table page shows these rows)",
+      "steps": [
+        "no-header",
+        "bad-format",
+        "unknown-table",
+        "csv",
+        "xlsx",
+        "csv-hidden-sort",
+        "filter-invalid",
+        "selection"
+      ],
+      "values": [
+        "Alpha Widget",
+        "HYPERLINK",
+        "shipping"
+      ]
+    }
+  ],
+  "since": "1.7.0",
+  "subject": "table",
+  "title": "An export is the actor's table and nothing more"
+}

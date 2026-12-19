@@ -1,0 +1,583 @@
+{
+  "steps": [
+    {
+      "body": {
+        "view": {
+          "default": false,
+          "id": "vw-placeholder-0000000",
+          "name": "Colleague view",
+          "state": [
+            [
+              "filter[status]",
+              "peer-secret@example.net"
+            ]
+          ]
+        }
+      },
+      "capture": {
+        "peerView": "/view/id"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-create",
+      "ignore": [
+        "/view/id"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 201
+    },
+    {
+      "body": {
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-empty",
+      "schema": "table.schema.json#/$defs/viewList",
+      "status": 200
+    },
+    {
+      "id": "create-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "create-wrong-csrf",
+      "status": 419
+    },
+    {
+      "body": {
+        "meta": {
+          "ignored": [
+            {
+              "param": "filter[internal_code]",
+              "reason": "unknown"
+            },
+            {
+              "param": "sort",
+              "reason": "unknown",
+              "value": "-internal_code"
+            },
+            {
+              "param": "page",
+              "reason": "not_allowed",
+              "value": "2"
+            },
+            {
+              "param": "filter[phone]",
+              "reason": "masked"
+            }
+          ]
+        },
+        "view": {
+          "default": true,
+          "id": "vw-placeholder-0000000",
+          "name": "Drafts",
+          "state": [
+            [
+              "filter[status]",
+              "draft"
+            ],
+            [
+              "sort",
+              "name"
+            ]
+          ]
+        }
+      },
+      "capture": {
+        "ownView": "/view/id"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "create",
+      "ignore": [
+        "/view/id"
+      ],
+      "reissue": [
+        "ownView"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "You already have a view with this name."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "name-taken",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Enter a name of 1 to 60 characters."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "name-control",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "state": [
+            "This view holds too much or an invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "state-control",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "state": [
+            "This view holds too much or an invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "state-long",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "state": [
+            "This view holds too much or an invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "state-pairs",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "state": [
+            "This view holds too much or an invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "state-bytes",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "state": [
+            "This view holds too much or an invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "state-sort-control",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "view": {
+          "default": false,
+          "id": "vw-placeholder-0000000",
+          "name": "Published",
+          "state": [
+            [
+              "filter[status]",
+              "published"
+            ]
+          ]
+        }
+      },
+      "capture": {
+        "secondView": "/view/id"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "create-second",
+      "ignore": [
+        "/view/id"
+      ],
+      "reissue": [
+        "secondView"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "You can keep at most 2 views of this table."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "limit",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "items": [
+          {
+            "default": true,
+            "id": "vw-placeholder-0000000",
+            "name": "Drafts",
+            "state": [
+              [
+                "filter[status]",
+                "draft"
+              ],
+              [
+                "sort",
+                "name"
+              ]
+            ]
+          },
+          {
+            "default": false,
+            "id": "vw-placeholder-0000000",
+            "name": "Published",
+            "state": [
+              [
+                "filter[status]",
+                "published"
+              ]
+            ]
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "ignore": [
+        "/items/0/id",
+        "/items/1/id"
+      ],
+      "schema": "table.schema.json#/$defs/viewList",
+      "status": 200
+    },
+    {
+      "id": "default-second-no-csrf",
+      "status": 419
+    },
+    {
+      "body": {
+        "view": {
+          "default": true,
+          "id": "vw-placeholder-0000000",
+          "name": "Published",
+          "state": [
+            [
+              "filter[status]",
+              "published"
+            ]
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "default-second",
+      "ignore": [
+        "/view/id"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "view": {
+          "default": true,
+          "id": "vw-placeholder-0000000",
+          "name": "Drafts",
+          "state": [
+            [
+              "filter[status]",
+              "draft"
+            ],
+            [
+              "sort",
+              "name"
+            ]
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "default-back",
+      "ignore": [
+        "/view/id"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/views": {
+          "defaultState": [
+            [
+              "filter[status]",
+              "draft"
+            ],
+            [
+              "sort",
+              "name"
+            ]
+          ],
+          "max": 2
+        }
+      },
+      "id": "page-default",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "default": true,
+        "id": "vw-placeholder-0000000",
+        "name": "Drafts",
+        "state": [
+          [
+            "filter[status]",
+            "draft"
+          ],
+          [
+            "sort",
+            "name"
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "get-own",
+      "ignore": [
+        "/id"
+      ],
+      "schema": "table.schema.json#/$defs/view",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-get",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-put",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-delete",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unknown-get",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "other-table",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "export-absent",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.apply.rows.json",
+      "id": "apply",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "items": [
+          {
+            "default": true,
+            "id": "vw-placeholder-0000000",
+            "name": "Drafts",
+            "state": [
+              [
+                "filter[status]",
+                "draft"
+              ],
+              [
+                "sort",
+                "name"
+              ]
+            ]
+          },
+          {
+            "default": false,
+            "id": "vw-placeholder-0000000",
+            "name": "Published",
+            "state": [
+              [
+                "filter[status]",
+                "published"
+              ]
+            ]
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-change",
+      "ignore": [
+        "/items/0/id",
+        "/items/1/id"
+      ],
+      "schema": "table.schema.json#/$defs/viewList",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/views": {
+          "defaultState": [
+            [
+              "filter[status]",
+              "draft"
+            ],
+            [
+              "sort",
+              "name"
+            ]
+          ],
+          "max": 2
+        }
+      },
+      "id": "page-after-change",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.apply-after-change.rows.json",
+      "id": "apply-after-change",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "id": "delete-wrong-csrf",
+      "status": 419
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "delete",
+      "status": 204
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "get-deleted",
+      "status": 404
+    },
+    {
+      "body": {
+        "view": {
+          "default": false,
+          "id": "vw-placeholder-0000000",
+          "name": "Colleague view",
+          "state": []
+        }
+      },
+      "capture": {
+        "peerNameView": "/view/id"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "create-peer-name",
+      "ignore": [
+        "/view/id"
+      ],
+      "reissue": [
+        "peerNameView"
+      ],
+      "schema": "table.schema.json#/$defs/viewSaveResponse",
+      "status": 201
+    },
+    {
+      "body": {
+        "default": false,
+        "id": "vw-placeholder-0000000",
+        "name": "Colleague view",
+        "state": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "get-peer-name",
+      "ignore": [
+        "/id"
+      ],
+      "schema": "table.schema.json#/$defs/view",
+      "status": 200
+    }
+  ]
+}

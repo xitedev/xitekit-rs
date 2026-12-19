@@ -57,6 +57,7 @@ mod detail_block;
 mod envelope;
 mod error;
 mod error_page;
+mod export;
 mod field;
 mod filter;
 mod flow;
@@ -95,6 +96,7 @@ mod translatable;
 mod two_factor;
 mod upload;
 mod validate;
+mod views;
 pub mod widget_query;
 
 pub use access::{Permissions, UnresolvedPermission};
@@ -146,6 +148,11 @@ pub use error::{
 };
 pub use error_page::{
     ErrorProps, MAX_REFERENCE, MAX_RETRY_AFTER, generic_error_message, is_error_reference,
+};
+pub use export::{
+    DEFAULT_EXPORT_MAX_ROWS, EXPORT_TOO_MANY_MESSAGE, ExportDelimiter, ExportFile, ExportFormat,
+    ExportName, ExportValue, MAX_EXPORT_ROWS, TableExport, csv_field, is_plain_decimal,
+    needs_formula_guard, xlsx_text,
 };
 pub use field::{
     BooleanVariant, Bound, DateMode, Field, FieldType, InputType, MAX_STRING_LIST_ITEM,
@@ -200,8 +207,8 @@ pub use palette::{
 };
 pub use query::{
     DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, InvalidSort, MAX_IGNORED,
-    MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery, UnknownChoice,
-    WidgetQueryError,
+    MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, OrderKey, SortKey, SqlDialect, TableQuery,
+    UnknownChoice, WidgetQueryError,
 };
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
@@ -213,6 +220,7 @@ pub use scope::{
 };
 pub use search::{
     SearchDriver, SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy,
+    fold_accents,
 };
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};
@@ -229,6 +237,13 @@ pub use table_data::{
     Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam,
     MAX_ROW_CONFIRMS, Popover, Range, Row, RowConfirm, Scalar, SearchState, Selection, TableData,
     TableMeta,
+};
+pub use views::{
+    DEFAULT_MAX_VIEWS, MAX_VIEW_KEY_CHARS, MAX_VIEW_NAME_CHARS, MAX_VIEW_PAIRS,
+    MAX_VIEW_STATE_BYTES, MAX_VIEW_VALUE_CHARS, MAX_VIEWS, ReducedState, TableView, TableViewList,
+    TableViews, VIEW_LIMIT_MESSAGE, VIEW_NAME_INVALID_MESSAGE, VIEW_NAME_TAKEN_MESSAGE,
+    VIEW_STATE_INVALID_MESSAGE, ViewRefusal, ViewSaveMeta, ViewSaveRequest, ViewSaveResponse,
+    ViewState, ViewUpdateRequest, clean_view_name, is_view_id, view_state_problem,
 };
 
 pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE, unique_value};
@@ -267,4 +282,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "1.6.0";
+pub const SPEC_VERSION: &str = "1.7.0";

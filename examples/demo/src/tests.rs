@@ -2146,7 +2146,13 @@ async fn every_response_carries_the_security_headers() {
         assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
         assert!(csp.contains("object-src 'none'"), "{csp}");
         nonces.push(csp);
-        assert_eq!(response.header("cache-control"), Some("no-store, private"));
+        // The D24 refusal sets `no-store` itself (a refusal of a `/_xk/` call, D245, D246).
+        let cache = if response.status() == 400 {
+            "no-store"
+        } else {
+            "no-store, private"
+        };
+        assert_eq!(response.header("cache-control"), Some(cache));
         assert_eq!(response.header("x-frame-options"), Some("DENY"));
         assert_eq!(response.header("x-content-type-options"), Some("nosniff"));
         assert_eq!(response.header("referrer-policy"), Some("same-origin"));

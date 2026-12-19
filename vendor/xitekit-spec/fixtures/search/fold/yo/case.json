@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term елка does not match Ёлка: a mark after a Cyrillic base stays.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/fold/yo",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Russian ё never folds to е",
+  "url": "/products?search=%D0%B5%D0%BB%D0%BA%D0%B0"
+}

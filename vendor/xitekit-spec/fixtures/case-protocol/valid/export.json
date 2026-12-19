@@ -1,0 +1,47 @@
+{
+  "steps": [
+    {
+      "export": {
+        "format": "csv",
+        "rows": [
+          [
+            "id",
+            "name"
+          ],
+          [
+            "1",
+            "'=1+1"
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "csv",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "xlsx",
+        "rows": [
+          [
+            {
+              "s": "id"
+            },
+            {
+              "s": "name"
+            }
+          ],
+          [
+            {
+              "n": "1"
+            },
+            null
+          ]
+        ]
+      },
+      "id": "xlsx",
+      "status": 200
+    }
+  ]
+}

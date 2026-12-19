@@ -1,0 +1,69 @@
+{
+  "$v": 1,
+  "actions": [],
+  "buttons": {
+    "global": [],
+    "row": []
+  },
+  "columns": [
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "sortable": true,
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "name": "note",
+      "sortable": true,
+      "title": "Note",
+      "type": "text"
+    },
+    {
+      "mask": {
+        "keep": 4,
+        "kind": "partial"
+      },
+      "masked": true,
+      "name": "phone",
+      "title": "Phone",
+      "type": "text"
+    },
+    {
+      "filterable": true,
+      "name": "status",
+      "title": "Status",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/items",
+  "filters": [
+    {
+      "name": "status",
+      "strategy": "exact",
+      "title": "Status",
+      "type": "text"
+    }
+  ],
+  "id": "items",
+  "kind": "table",
+  "pagination": {
+    "perPage": 25
+  },
+  "selectable": true,
+  "sort": {
+    "allowed": [
+      "id",
+      "name",
+      "note"
+    ],
+    "default": "id"
+  },
+  "title": "Items"
+}

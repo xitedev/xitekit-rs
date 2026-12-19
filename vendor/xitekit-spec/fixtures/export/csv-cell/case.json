@@ -1,0 +1,230 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.1"
+  ],
+  "description": "D245 item 7: the formula guard and RFC 4180 quoting of one CSV field of a table export.",
+  "id": "export/csv-cell",
+  "kind": "exportCell",
+  "title": "CSV export cells are guarded against formula injection",
+  "vectors": [
+    {
+      "expected": "Alpha Widget",
+      "input": {
+        "value": "Alpha Widget"
+      },
+      "note": "plain text is written as it is"
+    },
+    {
+      "expected": "\"'=HYPERLINK(\"\"https://example.com\"\")\"",
+      "input": {
+        "value": "=HYPERLINK(\"https://example.com\")"
+      },
+      "note": "a formula gets the guard, then the quotes of RFC 4180"
+    },
+    {
+      "expected": "'+380501234567",
+      "input": {
+        "value": "+380501234567"
+      },
+      "note": "a phone in a text column starts with + and is guarded"
+    },
+    {
+      "expected": "'-2",
+      "input": {
+        "value": "-2"
+      },
+      "note": "a minus in a text column is guarded"
+    },
+    {
+      "expected": "-12.50",
+      "input": {
+        "number": true,
+        "value": "-12.50"
+      },
+      "note": "a plain decimal in a number column is written as it is"
+    },
+    {
+      "expected": "1200",
+      "input": {
+        "number": true,
+        "value": "1200"
+      },
+      "note": "an integer amount"
+    },
+    {
+      "expected": "42",
+      "input": {
+        "value": 42
+      },
+      "note": "a JSON integer v is a number"
+    },
+    {
+      "expected": "-7",
+      "input": {
+        "value": -7
+      },
+      "note": "a negative JSON integer v is a number, never guarded"
+    },
+    {
+      "expected": "'-1+1",
+      "input": {
+        "number": true,
+        "value": "-1+1"
+      },
+      "note": "text in a number column is not a plain decimal"
+    },
+    {
+      "expected": "inf",
+      "input": {
+        "number": true,
+        "value": "inf"
+      },
+      "note": "inf starts with no trigger, so it needs no guard"
+    },
+    {
+      "expected": "'-inf",
+      "input": {
+        "number": true,
+        "value": "-inf"
+      },
+      "note": "-inf is no plain decimal, so the minus is guarded"
+    },
+    {
+      "expected": "'@SUM(A1:A9)",
+      "input": {
+        "value": "@SUM(A1:A9)"
+      },
+      "note": "an at sign starts a formula"
+    },
+    {
+      "expected": "'\tcmd",
+      "input": {
+        "value": "\tcmd"
+      },
+      "note": "a leading tab"
+    },
+    {
+      "expected": "\"'\rcmd\"",
+      "input": {
+        "value": "\rcmd"
+      },
+      "note": "a leading carriage return is guarded, then quoted for the CR"
+    },
+    {
+      "expected": "'  =1+1",
+      "input": {
+        "value": "  =1+1"
+      },
+      "note": "the guard looks past leading spaces and keeps them"
+    },
+    {
+      "expected": "\"a,b\"",
+      "input": {
+        "value": "a,b"
+      },
+      "note": "the delimiter is quoted"
+    },
+    {
+      "expected": "a,b",
+      "input": {
+        "delimiter": ";",
+        "value": "a,b"
+      },
+      "note": "a comma is plain text when the delimiter is ;"
+    },
+    {
+      "expected": "\"a;b\"",
+      "input": {
+        "delimiter": ";",
+        "value": "a;b"
+      },
+      "note": "the semicolon delimiter is quoted"
+    },
+    {
+      "expected": "\"say \"\"hi\"\"\"",
+      "input": {
+        "value": "say \"hi\""
+      },
+      "note": "a quote is doubled inside quotes"
+    },
+    {
+      "expected": "\"line\nbreak\"",
+      "input": {
+        "value": "line\nbreak"
+      },
+      "note": "a line feed is quoted"
+    },
+    {
+      "expected": "",
+      "input": {
+        "value": null
+      },
+      "note": "an empty cell"
+    },
+    {
+      "expected": "true",
+      "input": {
+        "value": true
+      },
+      "note": "a boolean v"
+    },
+    {
+      "expected": "•••• 4567",
+      "input": {
+        "value": "•••• 4567"
+      },
+      "note": "a mask is plain text"
+    },
+    {
+      "expected": "Ціна = 5",
+      "input": {
+        "value": "Ціна = 5"
+      },
+      "note": "an equals sign inside the text is harmless"
+    },
+    {
+      "expected": "' =1+1",
+      "input": {
+        "value": " =1+1"
+      },
+      "note": "any leading White_Space is skipped before the trigger, a no-break space included"
+    },
+    {
+      "expected": "'　+cmd",
+      "input": {
+        "value": "　+cmd"
+      },
+      "note": "an ideographic space before + is skipped too"
+    },
+    {
+      "expected": "'＝SUM(1)",
+      "input": {
+        "value": "＝SUM(1)"
+      },
+      "note": "the fullwidth equals sign is a trigger"
+    },
+    {
+      "expected": "'＠cmd",
+      "input": {
+        "value": "＠cmd"
+      },
+      "note": "the fullwidth commercial at is a trigger"
+    },
+    {
+      "expected": "\"'\n=1\"",
+      "input": {
+        "value": "\n=1"
+      },
+      "note": "a value that starts with LF is guarded, then quoted for the LF"
+    },
+    {
+      "expected": "'-1 200,50 ₴",
+      "input": {
+        "delimiter": ";",
+        "value": "-1 200,50 ₴"
+      },
+      "note": "a negative formatted money text is not a plain decimal, so it is guarded"
+    }
+  ]
+}

@@ -1,0 +1,305 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bad-format",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unknown-table",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "export": [
+            "The export has more than 4 rows. Narrow it with filters or search."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "csv",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "export": {
+        "format": "xlsx",
+        "rows": [
+          [
+            {
+              "s": "ID"
+            },
+            {
+              "s": "Name"
+            },
+            {
+              "s": "Note"
+            },
+            {
+              "s": "Phone"
+            },
+            {
+              "s": "Internal code"
+            },
+            {
+              "s": "Status"
+            }
+          ],
+          [
+            {
+              "n": "6"
+            },
+            {
+              "s": "Zeta Set"
+            },
+            {
+              "s": "Plain, \"quoted\" note"
+            },
+            {
+              "s": "•••• 0111"
+            },
+            {
+              "s": "AC-006"
+            },
+            {
+              "s": "draft"
+            }
+          ],
+          [
+            {
+              "n": "3"
+            },
+            {
+              "s": "Gamma Tool"
+            },
+            {
+              "s": "@SUM(A1:A2)"
+            },
+            {
+              "s": "•••• 0188"
+            },
+            {
+              "s": "AC-003"
+            },
+            {
+              "s": "draft"
+            }
+          ],
+          [
+            {
+              "n": "1"
+            },
+            {
+              "s": "Alpha Widget"
+            },
+            {
+              "s": "=HYPERLINK(\"https://example.com/x\",\"open\")"
+            },
+            {
+              "s": "•••• 4567"
+            },
+            {
+              "s": "AC-001"
+            },
+            {
+              "s": "draft"
+            }
+          ],
+          [
+            {
+              "n": "4"
+            },
+            {
+              "s": "Delta Part"
+            },
+            null,
+            null,
+            {
+              "s": "AC-004"
+            },
+            {
+              "s": "draft"
+            }
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.xlsx\"; filename*=UTF-8''items-2026-12-04.xlsx",
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "xlsx",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "csv",
+        "rows": [
+          [
+            "ID",
+            "Name",
+            "Note",
+            "Phone",
+            "Internal code",
+            "Status"
+          ],
+          [
+            "6",
+            "Zeta Set",
+            "Plain, \"quoted\" note",
+            "•••• 0111",
+            "AC-006",
+            "draft"
+          ],
+          [
+            "4",
+            "Delta Part",
+            "",
+            "",
+            "AC-004",
+            "draft"
+          ],
+          [
+            "3",
+            "Gamma Tool",
+            "'@SUM(A1:A2)",
+            "•••• 0188",
+            "AC-003",
+            "draft"
+          ],
+          [
+            "1",
+            "Alpha Widget",
+            "'=HYPERLINK(\"https://example.com/x\",\"open\")",
+            "•••• 4567",
+            "AC-001",
+            "draft"
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.csv\"; filename*=UTF-8''items-2026-12-04.csv",
+        "Content-Type": "text/csv; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "csv-hidden-sort",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.status": [
+            "Status: invalid value."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-invalid",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "count": 2,
+        "showSelected": false
+      },
+      "id": "select",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "export": {
+        "format": "xlsx",
+        "rows": [
+          [
+            {
+              "s": "ID"
+            },
+            {
+              "s": "Name"
+            },
+            {
+              "s": "Note"
+            },
+            {
+              "s": "Phone"
+            },
+            {
+              "s": "Internal code"
+            },
+            {
+              "s": "Status"
+            }
+          ],
+          [
+            {
+              "n": "1"
+            },
+            {
+              "s": "Alpha Widget"
+            },
+            {
+              "s": "=HYPERLINK(\"https://example.com/x\",\"open\")"
+            },
+            {
+              "s": "•••• 4567"
+            },
+            {
+              "s": "AC-001"
+            },
+            {
+              "s": "draft"
+            }
+          ],
+          [
+            {
+              "n": "3"
+            },
+            {
+              "s": "Gamma Tool"
+            },
+            {
+              "s": "@SUM(A1:A2)"
+            },
+            {
+              "s": "•••• 0188"
+            },
+            {
+              "s": "AC-003"
+            },
+            {
+              "s": "draft"
+            }
+          ]
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"items-2026-12-04.xlsx\"; filename*=UTF-8''items-2026-12-04.xlsx",
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "selection",
+      "status": 200
+    }
+  ]
+}

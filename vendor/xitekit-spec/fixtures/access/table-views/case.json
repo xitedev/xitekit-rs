@@ -1,0 +1,137 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "remote"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "6a.3",
+    "8.1"
+  ],
+  "description": "D246: views are personal. A colleague's view (another actor of the same team; remote works in another team) is never listed, and its id answers the same bare 404 as an unknown id, a deleted view or the own id on another table, on GET, PUT and DELETE. A save keeps only the pairs valid for the actor: page is never kept, a hidden column's filter and sort key are dropped as unknown and a masked column's filter as masked, each listed in meta.ignored, so the hidden name is never stored. Names are trimmed and unique, control characters refused, the cap max 2 holds, a write without CSRF is a bare 419, the default view's reduced state reaches the table schema, and after an access change (becomes viewer) the admin's stored pairs on internal_code and phone are left out of every answer and ignored when applied. The table has no export, so its export endpoint answers 404. Every views answer is no-store.",
+  "id": "access/table-views",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "remote"
+      ],
+      "reason": "another actor's view",
+      "values": [
+        "peer-secret@example.net"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "remote"
+      ],
+      "reason": "another actor's view name, until the actor saves the same name",
+      "steps": [
+        "peer-create",
+        "list-empty",
+        "create-no-csrf",
+        "create-wrong-csrf",
+        "create",
+        "name-taken",
+        "name-control",
+        "state-control",
+        "state-long",
+        "state-pairs",
+        "state-bytes",
+        "state-sort-control",
+        "create-second",
+        "limit",
+        "list",
+        "default-second-no-csrf",
+        "default-second",
+        "default-back",
+        "page-default",
+        "get-own",
+        "peer-get",
+        "peer-put",
+        "peer-delete",
+        "unknown-get",
+        "other-table",
+        "no-header",
+        "export-absent",
+        "apply",
+        "list-after-change",
+        "page-after-change",
+        "apply-after-change",
+        "delete-wrong-csrf",
+        "delete",
+        "get-deleted"
+      ],
+      "values": [
+        "Colleague view"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "remote"
+      ],
+      "reason": "hidden column name and values",
+      "values": [
+        "internal_code",
+        "Internal code",
+        "AC-00"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "remote"
+      ],
+      "reason": "raw sensitive values",
+      "values": [
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "380501234567"
+      ]
+    },
+    {
+      "actors": [
+        "remote"
+      ],
+      "reason": "rows outside the actor's scope",
+      "values": [
+        "Alpha Widget",
+        "Beta Gadget",
+        "Epsilon Kit"
+      ]
+    },
+    {
+      "actors": [
+        "admin"
+      ],
+      "reason": "pairs the access change made invalid",
+      "steps": [
+        "list-after-change",
+        "page-after-change",
+        "apply-after-change",
+        "delete-wrong-csrf",
+        "delete",
+        "get-deleted",
+        "create-peer-name",
+        "get-peer-name"
+      ],
+      "values": [
+        "internal_code",
+        "AC-00",
+        "+380501234567"
+      ]
+    }
+  ],
+  "since": "1.7.0",
+  "subject": "table",
+  "title": "Saved views are personal, checked when saved and when applied"
+}

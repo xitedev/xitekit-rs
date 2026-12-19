@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 xitekit-core.workspace = true
-xitekit-laravel-rust = { workspace = true, features = ["model-options", "mcp"] }
+xitekit-laravel-rust = { workspace = true, features = ["model-options", "mcp", "table-views"] }
 # `minijinja`: the root view is the template `resources/views/app.html`.
 laravel-rust = { workspace = true, features = ["minijinja", "database-sqlite"] }
 tokio = { version = "1", features = ["sync"] }
@@ -26,7 +26,7 @@ database-postgres = ["laravel-rust/database-postgres", "xitekit-laravel-rust/dat
 database-mysql = ["laravel-rust/database-mysql", "xitekit-laravel-rust/database-mysql"]
 
 [dev-dependencies]
-xitekit-laravel-rust = { workspace = true, features = ["testing", "model-options", "mcp"] }
+xitekit-laravel-rust = { workspace = true, features = ["testing", "model-options", "mcp", "table-views"] }
 jsonschema = { version = "0.64", default-features = false }
 tempfile = "3"
 url = "2"

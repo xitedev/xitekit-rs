@@ -93,6 +93,7 @@ mod button;
 mod cursor;
 mod document_head;
 mod error_page;
+mod export;
 mod idle;
 mod locked;
 #[cfg(feature = "mcp")]
@@ -123,6 +124,8 @@ pub mod two_factor;
 #[cfg(feature = "model-options")]
 mod unique;
 mod upload;
+#[cfg(feature = "table-views")]
+pub mod views;
 pub use activity::{
     ACTIVITY_PAGE_SIZE, ActivityCursor, ActivityPaging, MAX_ACTIVITY_LOADS, activity_page_request,
     activity_paging,
@@ -135,6 +138,9 @@ pub use button::{Button, button_request, detail_button_request};
 pub use cursor::{CLOCK_SKEW_SECONDS, CursorLifetime, DEFAULT_CURSOR_MINUTES, MAX_CURSOR_MINUTES};
 pub use document_head::{DocumentHead, NOINDEX};
 pub use error_page::ErrorPages;
+pub use export::{
+    EXPORT_LIMIT, ExportAudit, ExportRequest, export_request, export_request_limited,
+};
 pub use idle::{
     DEFAULT_CLOCK_TOLERANCE, IDLE_SESSION_KEY, IdleTimeout, MAX_CLOCK_TOLERANCE, Passive,
     session_keep_alive, session_status,
@@ -1503,9 +1509,13 @@ pub const PASSWORD_VALUES: [&str; 5] = [
     "values.currentPassword_confirmation",
 ];
 
+/// The pairs of a saved view's `state` (D246): the view endpoints check them as sent, so a
+/// value that ends in a NUL byte is refused, not trimmed into another value.
+pub const VIEW_STATE_FIELDS: [&str; 1] = ["state.*"];
+
 /// laravel-rust's `TrimStrings`, configured for xitekit forms: passwords posted inside `values`
 /// are never trimmed ([`PASSWORD_VALUES`]), nor the fields of a channel authorization
-/// ([`CHANNEL_AUTH_FIELDS`], D137).
+/// ([`CHANNEL_AUTH_FIELDS`], D137), nor the pairs of a saved view ([`VIEW_STATE_FIELDS`]).
 ///
 /// The global `TrimStrings` runs before route middleware and only spares the top-level
 /// `password`, `password_confirmation` and `current_password`. A xitekit form posts
@@ -1566,6 +1576,7 @@ where
         PASSWORD_VALUES
             .into_iter()
             .chain(CHANNEL_AUTH_FIELDS)
+            .chain(VIEW_STATE_FIELDS)
             .map(str::to_owned)
             .chain(fields.into_iter().map(Into::into)),
     )
@@ -2314,7 +2325,10 @@ impl Middleware for RequireXitekitHeader {
             && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
         {
             let body = serde_json::json!({ "message": "Bad Request" });
-            return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+            return Ok(cache_control(
+                (StatusCode::BAD_REQUEST, Json(body)).into_response(),
+                "no-store",
+            ));
         }
         if Client::of(&request) == Client::Json && !request.wants_json() {
             request.headers_mut().insert(

@@ -1,0 +1,69 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bad-format",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unknown-table",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "csv",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "xlsx",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "csv-hidden-sort",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-invalid",
+      "status": 403
+    },
+    {
+      "body": {
+        "count": 1,
+        "showSelected": false
+      },
+      "id": "select",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "selection",
+      "status": 403
+    }
+  ]
+}

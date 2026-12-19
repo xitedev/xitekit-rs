@@ -11,11 +11,13 @@ use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::{Column, Decoration};
 use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Breadcrumb, Can, Key, LocalHref, Mask, SchemaVersion, is_endpoint};
+use crate::export::TableExport;
 use crate::filter::Filter;
 use crate::include::TableInclude;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
 use crate::table_data::{IgnoreReason, IgnoredParam, Row, RowConfirm, TableData};
+use crate::views::TableViews;
 
 wire_enum! {
     /// The table `kind`, always `table`.
@@ -168,6 +170,12 @@ pub struct Table {
     /// i18n namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub i18n: Option<String>,
+    /// D245: the export ([`Table::export`]), sent only while its gate passes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<TableExport>,
+    /// D246: saved views ([`Table::views`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<TableViews>,
 }
 
 impl Pagination {
@@ -255,7 +263,33 @@ impl Table {
             includes: None,
             breadcrumbs: None,
             i18n: None,
+            export: None,
+            views: None,
         }
+    }
+
+    /// D245: offer an export (`GET {endpoint}/export`). Gate it with the table's export
+    /// ability, which `see` never implies: `TableExport::new(..).can("items.export")`.
+    #[must_use]
+    pub fn export(mut self, export: TableExport) -> Self {
+        self.export = Some(export);
+        self
+    }
+
+    /// D246: offer saved views (`{endpoint}/views`); fill
+    /// [`TableViews::default_state`] with the actor's default view.
+    #[must_use]
+    pub fn views(mut self, views: TableViews) -> Self {
+        self.views = Some(views);
+        self
+    }
+
+    /// D245: the export the actor is sent: declared, with its gate resolved and held.
+    #[must_use]
+    pub fn sent_export(&self) -> Option<&TableExport> {
+        self.export
+            .as_ref()
+            .filter(|export| export.sent().unwrap_or(false))
     }
 
     /// D120: offer the relation `include` to plain-JSON clients (`include=name`), at most
@@ -557,6 +591,9 @@ impl Table {
         }
         for include in self.includes.iter_mut().flatten() {
             include.authorize(permissions);
+        }
+        if let Some(export) = &mut self.export {
+            export.authorize(permissions);
         }
         let buttons = self
             .buttons
@@ -1352,6 +1389,12 @@ impl Table {
                 id.escape_debug()
             ));
         }
+        if let Some(problem) = self.export.as_ref().and_then(TableExport::problem) {
+            return Some(format!("table `{id}`: {problem}"));
+        }
+        if let Some(problem) = self.views.as_ref().and_then(TableViews::problem) {
+            return Some(format!("table `{id}`: {problem}"));
+        }
         // Every command, sent or not, sits in the list of its scope, and checks itself (D95: a
         // keyless ref only in the toolbar).
         let lists = [
@@ -1745,6 +1788,10 @@ struct TableWire<'a> {
     breadcrumbs: Option<&'a Vec<Breadcrumb>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     i18n: Option<&'a String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    export: Option<&'a TableExport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    views: Option<&'a TableViews>,
 }
 
 #[allow(clippy::ref_option)]
@@ -1889,6 +1936,11 @@ impl Serialize for Table {
             return Err(S::Error::custom(crate::secret::refused("sort key", &key)));
         }
         let quick_filters = self.quick_filters(&sent).map_err(S::Error::custom)?;
+        // D245: absent, not disabled, for an actor without the export ability.
+        let export = match &self.export {
+            Some(export) if export.sent().map_err(S::Error::custom)? => Some(export),
+            _ => None,
+        };
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
         // `filterable` only while its filter is sent.
         let columns: Vec<Column> = self
@@ -1935,6 +1987,8 @@ impl Serialize for Table {
             includes: Some(sent.includes.as_slice()).filter(|includes| !includes.is_empty()),
             breadcrumbs: self.breadcrumbs.as_ref(),
             i18n: self.i18n.as_ref(),
+            export,
+            views: self.views.as_ref(),
         }
         .serialize(serializer)
     }

@@ -5680,6 +5680,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -5708,6 +5709,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.23.1",
  "file-format",
+ "flate2",
  "getrandom 0.4.3",
  "hmac",
  "http",

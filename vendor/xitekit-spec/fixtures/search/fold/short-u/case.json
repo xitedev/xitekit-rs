@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term узбек does not match Ўзбек.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/fold/short-u",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Belarusian ў never folds to у",
+  "url": "/products?search=%D1%83%D0%B7%D0%B1%D0%B5%D0%BA"
+}
