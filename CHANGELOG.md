@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-19
+
 Conforms to xitekit-spec 1.7.0 (pinned at 9018021, D245–D247). Additive.
 
 - Repin xitekit-spec 1.7.0 (XIT-558); `xitekit_core::SPEC_VERSION` is `1.7.0`.

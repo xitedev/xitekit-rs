@@ -2,8 +2,8 @@
 
 Which versions of xitekit-spec, laravel-rust and Rust each release of these crates works with. The renderer's own table: xitekit-vue `docs/compatibility.md`.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.6.0`, pinned in
-  [`spec.lock`](../spec.lock) to commit `b098b06` on the spec's `main` (decisions D35–D244).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.7.0`, pinned in
+  [`spec.lock`](../spec.lock) to commit `9018021` (tag `v1.7.0`, decisions D35–D247).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.4.
 
@@ -21,6 +21,8 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 | `1.6.1` | `1.5.0` | spec 1.5 (as 1.6.0; a PageForm fix) |
 | `1.6.2` | `1.6.0` | spec 1.6 (every required case of the 1.6 fixtures, D244 sessionSettings and sessionStatus, and the optional `access/login-throttle`) |
 | `1.6.3` | `1.6.0` | spec 1.6 (as 1.6.2; a MediaField rollback fix) |
+| `1.7.0` | `1.6.0` | spec 1.6 (as 1.6.3; laravel-rust 0.4) |
+| `1.7.1` | `1.7.0` | spec 1.7 (every required case of the 1.7 fixtures, D245 table export, D246 saved views, D247 ordering and accent folding, and the optional `access/login-throttle`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
@@ -32,7 +34,7 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 |------------|--------------|
 | `1.0.0` | `0.2` |
 | `1.1.0` to `1.6.3` | `0.3` |
-| `1.7.0` (Unreleased) | `0.4` |
+| `1.7.0`, `1.7.1` | `0.4` |
 
 ## Version policy
 
@@ -41,15 +43,15 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 - 1.2.0 to 1.6.1 were released on laravel-rust 0.3 by mistake. The owner kept them as they are
   (2026-12-13); released versions are never renumbered.
 - A change of xitekit-rs alone, without a new laravel-rust minor, bumps the patch (third
-  number). The release on laravel-rust 0.4 is 1.7.0 (main moved to 0.4 under XIT-553; the
-  owner tags it).
+  number). The release on laravel-rust 0.4 is 1.7.0 (XIT-553); spec 1.7.0 (D245–D247) ships
+  in 1.7.1 (XIT-556), a patch by this rule although it adds API.
 - `@xitedev/xitekit` (xitekit-vue) and xitekit-php version by compatibility with the spec, not
   by laravel-rust.
 - laravel-rust is at 0.4.0 now (the latest on crates.io, published 2026-12-16).
 
 ## xitekit packages by spec version
 
-As of 2026-12-13. Sources: this table, xitekit-vue `docs/compatibility.md`, xitekit-php
+As of 2026-12-19. Sources: this table, xitekit-vue `docs/compatibility.md`, xitekit-php
 `spec.lock`.
 
 | Spec | xitekit-rs | `@xitedev/xitekit` (vue) | xitekit-php |
@@ -60,7 +62,8 @@ As of 2026-12-13. Sources: this table, xitekit-vue `docs/compatibility.md`, xite
 | `1.3.0` | `1.4.0` | — | — |
 | `1.4.0` | `1.5.0` | `1.3.0` | in development (`spec.lock` `1.4.0`, commit `80edcd7`) |
 | `1.5.0` | `1.6.0`, `1.6.1` | `1.4.0` | — |
-| `1.6.0` | `1.6.2`, `1.6.3` | `1.5.0` | — |
+| `1.6.0` | `1.6.2`, `1.6.3`, `1.7.0` | `1.5.0` | — |
+| `1.7.0` | `1.7.1` | `1.6.0` | — |
 
 ## Compatibility of later minors (D115)
 

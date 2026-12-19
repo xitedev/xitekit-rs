@@ -60,7 +60,7 @@ Notes:
 
 The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3, 1.7 with 0.4); a change
 of xitekit-rs alone bumps the patch. 1.2 to 1.6 went out on laravel-rust 0.3 by mistake and stay
-as they are, so the crates stay on 1.6.x until laravel-rust 0.4, which brings 1.7.0. Details and
+as they are; 1.7.0 brought laravel-rust 0.4, and 1.7.x follows it. Details and
 the table of releases: [`docs/compatibility.md`](docs/compatibility.md), "Version policy".
 
 ## Code
