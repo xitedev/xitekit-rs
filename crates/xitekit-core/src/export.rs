@@ -133,6 +133,8 @@ crate::serde_util::checked_with! {
 /// Gate it with the table's export ability, which the application grants on its own
 /// (`TableExport::new(..).can("items.export")`); it is never implied by the table's `see`. An
 /// actor without it gets no `export` key at all, and the export endpoint answers `403`.
+/// An export with neither `.can(..)` nor [`TableExport::open_to_table_viewers`] fails to
+/// serialize and builds no file, so a forgotten gate is never an open export.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
@@ -159,6 +161,13 @@ pub struct TableExport {
     pub filename: Option<String>,
     #[serde(skip)]
     gate: Gate,
+    /// Read tables carry what a server already decided, so they count as gated.
+    #[serde(skip, default = "read_export_is_decided")]
+    open: bool,
+}
+
+fn read_export_is_decided() -> bool {
+    true
 }
 
 gate_builders!(TableExport);
@@ -172,7 +181,30 @@ impl TableExport {
             delimiter: None,
             filename: None,
             gate: Gate::default(),
+            open: false,
         }
+    }
+
+    /// Offer the export to every actor who sees the table, with no export ability of its own.
+    /// D245 keeps the export off unless granted: use this only when the table's rows are
+    /// meant to leave the application for everyone who may list them.
+    #[must_use]
+    pub fn open_to_table_viewers(mut self) -> Self {
+        self.open = true;
+        self
+    }
+
+    /// `Ok(true)` when the actor is sent the export; an error when a permission is unresolved
+    /// or the export names no gate at all.
+    pub(crate) fn sent(&self) -> Result<bool, String> {
+        if !self.open && !self.gate.is_conditional() {
+            return Err("`export` needs its own ability (`.can(..)`) or \
+                 `.open_to_table_viewers()` (D245)"
+                .to_owned());
+        }
+        self.gate
+            .check()
+            .map_err(|unresolved| unresolved.to_string())
     }
 
     /// Most rows one export holds (1 to 100000).
@@ -630,7 +662,7 @@ impl ExportFile {
         let export = table
             .export
             .as_ref()
-            .filter(|export| export.gate.check().unwrap_or(false))
+            .filter(|export| export.sent().unwrap_or(false))
             .ok_or_else(|| {
                 InvalidTableData(format!("table `{}` sends no export to the actor", table.id))
             })?;

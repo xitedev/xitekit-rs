@@ -445,3 +445,36 @@ async fn csv(h: &Harness, team: &str, abilities: &str) -> TestResponse {
     )
     .await
 }
+
+#[laravel::test]
+async fn the_export_limit_is_per_actor_and_its_refusal_is_not_stored() {
+    let h = harness().await;
+    let headers = [("X-Test-User", "throttled"), ("X-Test-Abilities", EXPORTER)];
+    for _ in 0..10 {
+        h.call("GET", "/_xk/table/items/export?format=csv", &headers, None)
+            .await
+            .assert_status(200);
+    }
+    let refused = h
+        .call("GET", "/_xk/table/items/export?format=csv", &headers, None)
+        .await;
+    refused.assert_status(429);
+    assert_eq!(refused.header("cache-control"), Some("no-store"));
+    assert!(refused.header("retry-after").is_some());
+    assert!(!refused.text().contains("Alpha"));
+}
+
+#[laravel::test]
+async fn a_selection_other_than_one_is_refused() {
+    let h = harness().await;
+    for query in ["selection=0", "selection=true", "selection=1&selection=1"] {
+        h.call(
+            "GET",
+            &format!("/_xk/table/items/export?format=csv&{query}"),
+            &[("X-Test-Abilities", EXPORTER)],
+            None,
+        )
+        .await
+        .assert_status(400);
+    }
+}

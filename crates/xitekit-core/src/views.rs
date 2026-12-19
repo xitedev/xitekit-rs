@@ -503,27 +503,14 @@ impl Table {
                     .push(IgnoredParam::new(key.clone(), IgnoreReason::Unknown));
                 continue;
             }
-            let query = match crate::TableQuery::from_pairs(self, [(key.as_str(), value.as_str())])
-            {
-                Ok(query) => query,
-                Err(error) => *error.query,
-            };
             if key == "sort" {
-                let dropped: Vec<&str> = query
-                    .ignored
-                    .iter()
-                    .filter_map(|ignored| ignored.value.as_deref())
-                    .collect();
-                let kept: Vec<&str> = value
-                    .split(',')
-                    .filter(|part| !part.is_empty() && !dropped.contains(part))
-                    .collect();
-                reduced.ignored.extend(query.ignored);
+                let kept = self.reduce_view_sort(value, &mut reduced.ignored);
                 if !kept.is_empty() {
                     reduced.kept.push((key.clone(), kept.join(",")));
                 }
                 continue;
             }
+            let query = self.view_query(key, value);
             if query.ignored.is_empty() {
                 reduced.kept.push((key.clone(), value.clone()));
             } else {
@@ -539,10 +526,51 @@ impl Table {
                 ..crate::TableQuery::first_page(self).meta(0)
             },
         );
-        if let Ok(visible) = self.visible_data(&data) {
-            reduced.ignored = visible.meta.ignored;
-        }
+        reduced.ignored = match self.visible_data(&data) {
+            Ok(visible) => visible.meta.ignored,
+            Err(_) => reduced
+                .ignored
+                .iter()
+                .map(|ignored| IgnoredParam::new(ignored.param.clone(), IgnoreReason::Unknown))
+                .collect(),
+        };
         reduced
+    }
+
+    fn view_query(&self, key: &str, value: &str) -> crate::TableQuery {
+        match crate::TableQuery::from_pairs(self, [(key, value)]) {
+            Ok(query) => query,
+            Err(error) => *error.query,
+        }
+    }
+
+    /// Each sort part is kept only when it is valid alone and beside the parts kept before it,
+    /// so no part reaches the store unchecked, however many invalid parts come first.
+    fn reduce_view_sort<'v>(
+        &self,
+        value: &'v str,
+        ignored: &mut Vec<IgnoredParam>,
+    ) -> Vec<&'v str> {
+        let mut kept: Vec<&str> = Vec::new();
+        for part in value.split(',').filter(|part| !part.is_empty()) {
+            if kept.contains(&part) {
+                continue;
+            }
+            let alone = self.view_query("sort", part);
+            if !alone.ignored.is_empty() {
+                ignored.extend(alone.ignored);
+                continue;
+            }
+            let mut tried = kept.clone();
+            tried.push(part);
+            let together = self.view_query("sort", &tried.join(","));
+            if together.ignored.is_empty() {
+                kept = tried;
+            } else {
+                ignored.extend(together.ignored);
+            }
+        }
+        kept
     }
 }
 

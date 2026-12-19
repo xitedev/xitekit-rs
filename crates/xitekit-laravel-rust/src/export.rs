@@ -66,14 +66,17 @@ fn refused(status: u16, message: &str) -> laravel::Error {
 
 /// The query pairs of the request, decoded, without `format`, `selection`, `page` and
 /// `perPage`.
-fn table_pairs(raw: &str) -> (Vec<(String, String)>, Option<String>, bool) {
+/// `selection` is `None` when its value is anything but one `1`.
+fn table_pairs(raw: &str) -> (Vec<(String, String)>, Option<String>, Option<bool>) {
     let mut pairs = Vec::new();
     let mut format = None;
-    let mut selection = false;
+    let mut selection = Some(false);
     for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
         match name.as_ref() {
             "format" => format = Some(value.into_owned()),
-            "selection" => selection = value == "1",
+            "selection" => {
+                selection = (value == "1" && selection == Some(false)).then_some(true);
+            }
             "page" | "perPage" => {}
             _ => pairs.push((name.into_owned(), value.into_owned())),
         }
@@ -96,12 +99,14 @@ pub async fn export_request(
 
 /// Reads `GET {endpoint}/export` for `table` as authorized for the actor (its own ability and
 /// scope already checked by the application), in the order of D245 item 3. `actor` keys the
-/// rate limit (the actor's id, with the tenant when the same user works in several).
+/// rate limit of D245 item 8, one bucket per actor across every table: pass the user's type,
+/// id and tenant (`"admin:7:acme"`), so two kinds of users or tenants never share one.
 ///
 /// # Errors
 ///
 /// `400` without `X-Xitekit: 1`; `404` when the table declares no `export`; `403` when the
-/// actor is not sent it (no export ability); `400` for a missing or unoffered `format`; `429`
+/// actor is not sent it (no export ability); `400` for a missing or unoffered `format`, or a
+/// `selection` other than one `1`; `429`
 /// with `Retry-After` over `limit` (counted only past the `403`); `422` (the Q7 keys, rendered
 /// by [`table_query_errors`](crate::table_query_errors)) for an invalid filter value. Each
 /// refusal is `Cache-Control: no-store`.
@@ -121,6 +126,9 @@ pub async fn export_request_limited(
         return Err(refused(403, xitekit_core::forbidden().message.as_str()));
     }
     let (pairs, format, selection) = table_pairs(request.uri().query().unwrap_or_default());
+    let Some(selection) = selection else {
+        return Err(refused(400, "Bad Request"));
+    };
     let Some(format) = format
         .as_deref()
         .and_then(ExportFormat::parse)
@@ -128,9 +136,13 @@ pub async fn export_request_limited(
     else {
         return Err(refused(400, "Bad Request"));
     };
-    let key = format!("xitekit-export:{}:{actor}", table.id);
+    let key = format!("xitekit-export:{actor}");
     // Rendered by `json_call_errors`: `429`, `Retry-After` and the error body.
-    rate_limit::attempt(&key, limit).await??;
+    rate_limit::attempt(&key, limit)
+        .await?
+        .map_err(|throttled| {
+            laravel::Error::from(throttled).with_header(header::CACHE_CONTROL, "no-store")
+        })?;
     let query = TableQuery::from_pairs(table, pairs).map_err(|error| {
         laravel::Error::new(422, crate::InvalidTableQuery::from(error))
             .with_header(header::CACHE_CONTROL, "no-store")

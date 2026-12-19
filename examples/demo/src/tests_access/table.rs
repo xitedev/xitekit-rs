@@ -385,9 +385,10 @@ fn build(
         if let Some(filename) = export["filename"].as_str() {
             built = built.filename(filename);
         }
-        if let Some(ability) = export["ability"].as_str() {
-            built = built.can(ability);
-        }
+        built = match export["ability"].as_str() {
+            Some(ability) => built.can(ability),
+            None => built.open_to_table_viewers(),
+        };
         table = table.export(built);
     }
     if let Some(views) = input.get("views") {

@@ -287,7 +287,9 @@ impl Table {
     /// D245: the export the actor is sent: declared, with its gate resolved and held.
     #[must_use]
     pub fn sent_export(&self) -> Option<&TableExport> {
-        self.export.as_ref().filter(|export| export.is_visible())
+        self.export
+            .as_ref()
+            .filter(|export| export.sent().unwrap_or(false))
     }
 
     /// D120: offer the relation `include` to plain-JSON clients (`include=name`), at most
@@ -1936,7 +1938,7 @@ impl Serialize for Table {
         let quick_filters = self.quick_filters(&sent).map_err(S::Error::custom)?;
         // D245: absent, not disabled, for an actor without the export ability.
         let export = match &self.export {
-            Some(export) if export.gate().check().map_err(S::Error::custom)? => Some(export),
+            Some(export) if export.sent().map_err(S::Error::custom)? => Some(export),
             _ => None,
         };
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is

@@ -275,7 +275,7 @@ pub async fn views_answer<S: ViewStore>(
             Method::POST => {
                 let body = match crate::protocol::json_body(request, "Bad Request").await {
                     Ok(body) => body,
-                    Err(_) => return Ok(bare_refusal(StatusCode::BAD_REQUEST)),
+                    Err(error) => return Ok(bare_refusal(unreadable(&error))),
                 };
                 let save = match ViewSaveRequest::read(&body) {
                     Ok(save) => save,
@@ -314,7 +314,7 @@ pub async fn views_answer<S: ViewStore>(
             }
             let body = match crate::protocol::json_body(request, "Bad Request").await {
                 Ok(body) => body,
-                Err(_) => return Ok(bare_refusal(StatusCode::BAD_REQUEST)),
+                Err(error) => return Ok(bare_refusal(unreadable(&error))),
             };
             let update = match ViewUpdateRequest::read(&body) {
                 Ok(update) => update,
@@ -383,6 +383,15 @@ fn state_text(state: &ViewState) -> laravel::Result<String> {
     serde_json::to_string(state).map_err(|error| laravel::Error::new(500, error))
 }
 
+/// An oversized body stays the framework's `413`; any other unreadable body is `400`.
+fn unreadable(error: &laravel::Error) -> StatusCode {
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        StatusCode::PAYLOAD_TOO_LARGE
+    } else {
+        StatusCode::BAD_REQUEST
+    }
+}
+
 async fn rows(owner: &ViewOwner, table: &str) -> laravel::Result<Vec<StoredView>> {
     let (user_type, user_id, tenant) = (&owner.user_type, &owner.user_id, owner.tenant_key());
     db::query!(
@@ -394,7 +403,45 @@ async fn rows(owner: &ViewOwner, table: &str) -> laravel::Result<Vec<StoredView>
     .await?
     .into_iter()
     .map(ViewRow::stored)
-    .collect()
+    .collect::<laravel::Result<Vec<_>>>()
+    .map(one_default)
+}
+
+/// Two saves racing in one instant may both leave a default: reads report only the newest row
+/// as the default, and the next default write clears the other.
+fn one_default(mut views: Vec<StoredView>) -> Vec<StoredView> {
+    let mut seen = false;
+    for view in views.iter_mut().rev() {
+        if view.default {
+            view.default = !seen;
+            seen = true;
+        }
+    }
+    views
+}
+
+/// A write the unique index refused because a racing save took the name answers like a name
+/// taken before it; any other failure stands.
+async fn name_race<T>(
+    written: laravel::Result<Result<T, ViewConflict>>,
+    owner: &ViewOwner,
+    table: &str,
+    id: &str,
+    name: &str,
+) -> laravel::Result<Result<T, ViewConflict>> {
+    match written {
+        Err(error) => match rows(owner, table).await {
+            Ok(kept)
+                if kept
+                    .iter()
+                    .any(|other| other.id != id && other.name == name) =>
+            {
+                Ok(Err(ViewConflict::NameTaken))
+            }
+            _ => Err(error),
+        },
+        answer => answer,
+    }
 }
 
 async fn clear_default(owner: &ViewOwner, table: &str) -> laravel::Result<()> {
@@ -440,7 +487,7 @@ impl ViewStore for DbViews {
         max: u8,
     ) -> laravel::Result<Result<(), ViewConflict>> {
         let state = state_text(&view.state)?;
-        db::transaction(async |_| {
+        let written = db::transaction(async |_| {
             // Count, then insert: two saves racing in one instant may both pass the limit, a
             // tidiness bound; the unique index keeps names apart.
             let kept = rows(owner, table).await?;
@@ -467,7 +514,8 @@ impl ViewStore for DbViews {
             .await?;
             Ok(Ok(()))
         })
-        .await
+        .await;
+        name_race(written, owner, table, &view.id, &view.name).await
     }
 
     async fn update(
@@ -477,7 +525,7 @@ impl ViewStore for DbViews {
         id: &str,
         change: &ViewChange,
     ) -> laravel::Result<Result<Option<StoredView>, ViewConflict>> {
-        db::transaction(async |_| {
+        let written = db::transaction(async |_| {
             let kept = rows(owner, table).await?;
             let Some(mut view) = kept.iter().find(|view| view.id == id).cloned() else {
                 return Ok(Ok(None));
@@ -515,7 +563,11 @@ impl ViewStore for DbViews {
             .await?;
             Ok(Ok(Some(view)))
         })
-        .await
+        .await;
+        match &change.name {
+            Some(name) => name_race(written, owner, table, id, name).await,
+            None => written,
+        }
     }
 
     async fn delete(&self, owner: &ViewOwner, table: &str, id: &str) -> laravel::Result<bool> {
@@ -594,5 +646,27 @@ pub mod schema {
                 table.index(["user_type", "user_id", "tenant", "table_key"]);
             })
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_report_the_newest_default_only() {
+        let view = |id: &str, default| StoredView {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            default,
+            state: ViewState::default(),
+        };
+        let read = one_default(vec![view("a", true), view("b", false), view("c", true)]);
+        let defaults: Vec<&str> = read
+            .iter()
+            .filter(|view| view.default)
+            .map(|view| view.id.as_str())
+            .collect();
+        assert_eq!(defaults, ["c"]);
     }
 }

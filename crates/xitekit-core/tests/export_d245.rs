@@ -307,9 +307,27 @@ fn xlsx_holds_values_only() {
 fn a_sensitive_column_without_a_file_mask_refuses_the_export() {
     let table = Table::new("items")
         .column(Column::text("phone").sensitive())
-        .export(TableExport::new([ExportFormat::Csv]))
+        .export(TableExport::new([ExportFormat::Csv]).open_to_table_viewers())
         .authorize(&[""][..]);
     assert!(ExportFile::new(&table, ExportFormat::Csv).is_err());
+}
+
+#[test]
+fn an_export_without_a_gate_is_never_offered() {
+    let table = Table::new("items")
+        .column(Column::text("name"))
+        .export(TableExport::new([ExportFormat::Csv]))
+        .authorize(&["items.export"][..]);
+    assert!(table.sent_export().is_none());
+    assert!(ExportFile::new(&table, ExportFormat::Csv).is_err());
+    assert!(serde_json::to_value(&table).is_err());
+
+    let open = Table::new("items")
+        .column(Column::text("name"))
+        .export(TableExport::new([ExportFormat::Csv]).open_to_table_viewers())
+        .authorize(&[""][..]);
+    assert!(open.sent_export().is_some());
+    assert!(serde_json::to_value(&open).unwrap()["export"].is_object());
 }
 
 #[test]
@@ -325,7 +343,7 @@ fn a_stack_exports_its_children() {
             )
             .title("Who"),
         )
-        .export(TableExport::new([ExportFormat::Csv]))
+        .export(TableExport::new([ExportFormat::Csv]).open_to_table_viewers())
         .authorize(&["x"][..]);
     let data = TableData::new(
         vec![
@@ -420,6 +438,18 @@ fn a_saved_state_keeps_only_what_the_actor_may_use() {
     let kept = views_table(true).reduce_view_state(&state).kept;
     assert!(kept.contains(&("filter[internal]".to_owned(), "AC".to_owned())));
     assert!(kept.contains(&("sort".to_owned(), "-internal,name".to_owned())));
+}
+
+#[test]
+fn a_hidden_sort_key_after_many_invalid_ones_is_never_kept() {
+    let mut sort: Vec<String> = (1..=51).map(|n| format!("j{n}")).collect();
+    sort.push("internal".to_owned());
+    sort.push("x".repeat(300));
+    sort.push("name".to_owned());
+    sort.push("name".to_owned());
+    let state = vec![("sort".to_owned(), sort.join(","))];
+    let kept = views_table(false).reduce_view_state(&state).kept;
+    assert_eq!(kept, pairs(&[("sort", "name")]));
 }
 
 #[test]
