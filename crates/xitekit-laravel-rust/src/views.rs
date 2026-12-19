@@ -642,8 +642,13 @@ pub mod schema {
                 table.boolean("is_default");
                 table.timestamp("created_at");
                 table.timestamp("updated_at");
-                table.unique(["user_type", "user_id", "tenant", "table_key", "name"]);
-                table.index(["user_type", "user_id", "tenant", "table_key"]);
+                // Named: the conventional names pass MySQL's 64-character identifier limit.
+                table
+                    .unique(["user_type", "user_id", "tenant", "table_key", "name"])
+                    .name("xitekit_table_views_owner_name_unique");
+                table
+                    .index(["user_type", "user_id", "tenant", "table_key"])
+                    .name("xitekit_table_views_owner_index");
             })
             .await
     }
