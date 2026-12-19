@@ -91,6 +91,9 @@
       "ignore": [
         "/view/id"
       ],
+      "reissue": [
+        "ownView"
+      ],
       "schema": "table.schema.json#/$defs/viewSaveResponse",
       "status": 201
     },
@@ -222,6 +225,9 @@
       "id": "create-second",
       "ignore": [
         "/view/id"
+      ],
+      "reissue": [
+        "secondView"
       ],
       "schema": "table.schema.json#/$defs/viewSaveResponse",
       "status": 201
@@ -576,6 +582,9 @@
       "id": "create-peer-name",
       "ignore": [
         "/view/id"
+      ],
+      "reissue": [
+        "peerNameView"
       ],
       "schema": "table.schema.json#/$defs/viewSaveResponse",
       "status": 201

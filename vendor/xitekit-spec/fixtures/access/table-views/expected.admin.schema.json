@@ -20,17 +20,20 @@
       "type": "text"
     },
     {
+      "filterable": true,
       "name": "status",
       "title": "Status",
       "type": "text"
     },
     {
+      "filterable": true,
       "name": "phone",
       "sortable": true,
       "title": "Phone",
       "type": "text"
     },
     {
+      "filterable": true,
       "name": "internal_code",
       "sortable": true,
       "title": "Internal code",
@@ -41,14 +44,20 @@
   "filters": [
     {
       "name": "status",
+      "strategy": "exact",
+      "title": "Status",
       "type": "text"
     },
     {
       "name": "phone",
+      "strategy": "exact",
+      "title": "Phone",
       "type": "text"
     },
     {
       "name": "internal_code",
+      "strategy": "prefix",
+      "title": "Internal code",
       "type": "text"
     }
   ],

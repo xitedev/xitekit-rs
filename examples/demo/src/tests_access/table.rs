@@ -173,6 +173,11 @@ fn build_column(
     // Sensitive for every actor, also one who may unmask it (D124 item 4).
     if column.get("sensitive").is_some() {
         built = built.sensitive();
+        // D245: an export holds a sensitive column only as its mask, for every actor.
+        if let Some(mask) = column["sensitive"].get("mask") {
+            built = built
+                .sensitive_mask(serde_json::from_value(mask.clone()).expect("a sensitive mask"));
+        }
     }
     if let Some(see) = column["see"].as_str()
         && adapter != Adapter::NoSee
@@ -358,6 +363,39 @@ fn build(
             built = built.can(ability);
         }
         table = table.command(built);
+    }
+    // D245: the export, gated by its own ability (never implied by the table's).
+    if let Some(export) = input.get("export") {
+        let formats = export["formats"]
+            .as_array()
+            .expect("export formats")
+            .iter()
+            .map(|format| {
+                xitekit_core::ExportFormat::parse(format.as_str().unwrap_or_default())
+                    .expect("an export format")
+            });
+        let mut built = xitekit_core::TableExport::new(formats);
+        if let Some(max) = export["maxRows"].as_u64() {
+            built = built.max_rows(u32::try_from(max).expect("maxRows"));
+        }
+        if let Some(delimiter) = export.get("delimiter") {
+            built = built
+                .delimiter(serde_json::from_value(delimiter.clone()).expect("an export delimiter"));
+        }
+        if let Some(filename) = export["filename"].as_str() {
+            built = built.filename(filename);
+        }
+        if let Some(ability) = export["ability"].as_str() {
+            built = built.can(ability);
+        }
+        table = table.export(built);
+    }
+    if let Some(views) = input.get("views") {
+        let mut built = xitekit_core::TableViews::new();
+        if let Some(max) = views["max"].as_u64() {
+            built = built.max(u8::try_from(max).expect("views max"));
+        }
+        table = table.views(built);
     }
     table.authorize(actor.abilities.as_slice())
 }
@@ -820,6 +858,38 @@ fn sent(table: &Table, name: &str) -> bool {
         })
     }
     within(&table.columns, name)
+}
+
+/// D247: `listed` in the query's order, NULLs last in both directions unless the column sorts
+/// them first, and the resource key ascending as the last sort key.
+fn ordered(
+    case: &ResourceCase,
+    table: &Table,
+    query: &xitekit_core::TableQuery,
+    listed: &mut [&Map<String, Value>],
+) {
+    let order = query.order(table, &case.resource.key);
+    listed.sort_by(|a, b| {
+        for key in &order {
+            let source = column_spec(case, &key.key).map_or(key.key.as_str(), source);
+            let present = |row: &Map<String, Value>| {
+                row.get(source).filter(|value| !value.is_null()).cloned()
+            };
+            let by = match (present(a), present(b)) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) if key.nulls_first => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) if key.nulls_first => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(x), Some(y)) if key.descending => compare(Some(&x), Some(&y)).reverse(),
+                (Some(x), Some(y)) => compare(Some(&x), Some(&y)),
+            };
+            if by != Ordering::Equal {
+                return by;
+            }
+        }
+        Ordering::Equal
+    });
 }
 
 fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
@@ -1396,7 +1466,16 @@ pub(super) async fn index(
         }
     }
     let all = all;
-    let table = table(case, actor, adapter, &all);
+    let mut table = table(case, actor, adapter, &all);
+    if let Some(views) = table.views.take() {
+        let stored = xitekit_laravel_rust::views::default_view_state(
+            &xitekit_laravel_rust::views::DbViews,
+            &view_owner(actor),
+            &table.id,
+        )
+        .await?;
+        table.views = Some(views.default_state(&table, &stored));
+    }
     let full_visit = request.header("x-inertia-partial-data").is_none()
         && request.header("x-inertia-partial-component").is_none();
     let query = if (Client::of(request) == Client::Inertia
@@ -1488,17 +1567,7 @@ pub(super) async fn index(
             }
         }
     }
-    for sort in query.sort.iter().rev() {
-        let source = column_spec(case, &sort.key).map_or(sort.key.as_str(), source);
-        listed.sort_by(|a, b| {
-            let order = compare(a.get(source), b.get(source));
-            if sort.descending {
-                order.reverse()
-            } else {
-                order
-            }
-        });
-    }
+    ordered(case, &table, &query, &mut listed);
     if adapter == Adapter::SortsMasked {
         let sort = request
             .uri()
@@ -2386,7 +2455,7 @@ async fn a_preflight_grant_fails_the_case() {
 }
 
 #[laravel::test]
-#[should_panic(expected = "admin: json-no-header: header Cache-Control None")]
+#[should_panic(expected = "admin: json-no-header: header Referrer-Policy None")]
 async fn a_bare_refusal_fails_the_case() {
     run_resource_case(&Adapter::HeadersAfterGate, case("security-headers")).await;
 }
@@ -2454,4 +2523,85 @@ async fn signed_media_cells_without_media_see_fail_the_case_d210() {
 #[should_panic(expected = "manager: list")]
 async fn stored_media_cell_rows_fail_the_case_d210() {
     run_resource_case(&Adapter::RowsStored, case("signed-media-cells")).await;
+}
+
+/// D246: whose views a call reads: the case actor, without a tenant (an access change keeps
+/// the actor's views; the tenant binding is pinned by the adapter's own tests).
+fn view_owner(actor: &CaseActor) -> xitekit_laravel_rust::views::ViewOwner {
+    xitekit_laravel_rust::views::ViewOwner::new("case-actor", actor.id.to_string())
+}
+
+/// `{endpoint}/views` and `{endpoint}/views/{id}` (D246), on the table as authorized for the
+/// actor.
+pub(super) async fn views(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    id: Option<&str>,
+) -> laravel::Result<Response> {
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
+    let scope = scope_of(case, actor, adapter);
+    let all = rows(case, &scope).await?;
+    let table = table(case, actor, adapter, &all);
+    xitekit_laravel_rust::views::views_answer(
+        &mut request,
+        &table,
+        &view_owner(actor),
+        &xitekit_laravel_rust::views::DbViews,
+        id,
+    )
+    .await
+}
+
+/// `GET {endpoint}/export` (D245): the rows of the actor's table under the same scope and
+/// query (and the selection, read again through both), every one of them, as a file.
+pub(super) async fn export(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+) -> laravel::Result<Response> {
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
+    let scope = scope_of(case, actor, adapter);
+    let all = rows(case, &scope).await?;
+    let table = table(case, actor, adapter, &all);
+    let export =
+        xitekit_laravel_rust::export_request(&request, &table, &actor.id.to_string()).await?;
+    let selected = if export.selection {
+        Some(stored_selection(&request, &table, actor)?)
+    } else {
+        None
+    };
+    let mut listed: Vec<&Map<String, Value>> = all
+        .iter()
+        .filter(|row| matches(case, adapter, &table, &export.query, row))
+        .filter(|row| {
+            selected
+                .as_ref()
+                .is_none_or(|selected| selected.is_selected(&Key::from(row_id(case, row))))
+        })
+        .collect();
+    let total = listed.len() as u64;
+    export.check_count(&table, total)?;
+    ordered(case, &table, &export.query, &mut listed);
+    let mut built = Vec::new();
+    for row in listed {
+        built.push(
+            cells(
+                case,
+                &table,
+                actor,
+                adapter,
+                &request,
+                row,
+                row_id(case, row),
+            )
+            .await?,
+        );
+    }
+    let mut file = export.file(&table)?;
+    file.push(&TableData::new(built, export.query.meta(total)))
+        .map_err(|error| laravel::Error::new(500, error))?;
+    Ok(export.answer(file))
 }

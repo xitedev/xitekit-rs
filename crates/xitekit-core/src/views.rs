@@ -321,10 +321,10 @@ fn read_state(value: &serde_json::Value) -> Option<ViewState> {
         .collect()
 }
 
-fn read_body(
-    body: &serde_json::Value,
-    need_all: bool,
-) -> Result<(Option<String>, Option<ViewState>, Option<bool>), ViewRefusal> {
+/// The name, state and default mark a view body holds.
+type BodyParts = (Option<String>, Option<ViewState>, Option<bool>);
+
+fn read_body(body: &serde_json::Value, need_all: bool) -> Result<BodyParts, ViewRefusal> {
     let object = body.as_object().ok_or(ViewRefusal::Malformed)?;
     let default = match object.get("default") {
         None => None,

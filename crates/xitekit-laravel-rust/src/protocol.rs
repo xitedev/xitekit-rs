@@ -26,7 +26,7 @@ async fn body<T: DeserializeOwned>(request: &mut Request, message: &str) -> lara
     serde_json::from_value(body).map_err(|_| laravel::abort_with(400, message.to_owned()))
 }
 
-async fn json_body(request: &mut Request, message: &str) -> laravel::Result<Value> {
+pub(crate) async fn json_body(request: &mut Request, message: &str) -> laravel::Result<Value> {
     let invalid = || laravel::abort_with(400, message.to_owned());
     request.load_input().await?;
     // `json` answers 422 when its input layer cannot hold a value (`1e400`); that is a body of

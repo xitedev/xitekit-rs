@@ -1320,7 +1320,9 @@ fn check_step(
                 "statusIn",
                 "setCookies",
                 "rememberDevice",
-                "temporaryLocation"
+                "temporaryLocation",
+                "export",
+                "reissue"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -1587,6 +1589,36 @@ fn check_step(
                 "{id}: not an HTML document ({:?})",
                 response.header("content-type")
             ));
+        }
+        return problems;
+    }
+    // `export` (D245): the body is a table export file, read and compared cell by cell.
+    if let Some(export) = expected.get("export") {
+        assert!(
+            expected["status"] == 200
+                && ["body", "bodyFile", "schema", "file", "document"]
+                    .iter()
+                    .all(|other| expected.get(*other).is_none()),
+            "{id}: `export` goes on a `200` step without a body, schema, file or document"
+        );
+        if status != 200 {
+            problems.push(format!("{id}: status {status}, expected 200"));
+            return problems;
+        }
+        match export_file(dir, expected, response) {
+            Some(Ok(file)) => problems.extend(
+                super::export_file::row_problems(
+                    &file.rows,
+                    export["rows"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                )
+                .into_iter()
+                .map(|problem| format!("{id}: {problem}")),
+            ),
+            Some(Err(problem)) => problems.push(format!("{id}: {problem}")),
+            None => panic!("{id}: `export.format` is csv or xlsx"),
         }
         return problems;
     }
@@ -3663,6 +3695,55 @@ impl Replay<'_> {
     }
 }
 
+/// D245: the export file of an `export` step read as its format says (`None` for another
+/// format): CSV with the delimiter of the case table's `export.delimiter`.
+fn export_file(
+    dir: &Path,
+    expected: &Value,
+    response: &TestResponse,
+) -> Option<Result<super::export_file::ReadFile, String>> {
+    match expected["export"]["format"].as_str()? {
+        "csv" => {
+            let input = read(&dir.join("input.json"));
+            let delimiter = input["table"]["export"]["delimiter"]
+                .as_str()
+                .and_then(|text| text.chars().next())
+                .unwrap_or(',');
+            Some(super::export_file::read_csv(response.bytes(), delimiter))
+        }
+        "xlsx" => Some(super::export_file::read_xlsx(response.bytes())),
+        _ => None,
+    }
+}
+
+/// D245: the leak scan of an `export` step also reads the decoded file: the CSV text, every
+/// XML part of the XLSX package and every cell string.
+fn export_leak_problems(
+    dir: &Path,
+    expected: &Value,
+    response: &TestResponse,
+    needles: &[&str],
+    digit_needles: &[&str],
+) -> Vec<String> {
+    if expected.get("export").is_none() || response.status() != 200 {
+        return Vec::new();
+    }
+    let Some(Ok(file)) = export_file(dir, expected, response) else {
+        return Vec::new();
+    };
+    let mut problems: Vec<String> = needles
+        .iter()
+        .filter(|needle| {
+            !needle.is_empty() && file.texts.iter().any(|text| text.contains(**needle))
+        })
+        .map(|needle| format!("the export file leaks `{needle}`"))
+        .collect();
+    if let Some(needle) = digit_leak(&file.texts, digit_needles) {
+        problems.push(format!("the export file leaks the digits of `{needle}`"));
+    }
+    problems
+}
+
 /// What the case's `leaks` scan finds in `response` (`docs/fixtures.md`): every needle as a
 /// substring of the body (without `meta.ignored`) or a header, and a needle of 7 or more digits
 /// in `digit_needles` also by any 7 consecutive of its digits inside the digits of one string of a JSON body, which
@@ -5224,6 +5305,13 @@ impl Replay<'_> {
                     case_now,
                 );
                 found.extend(leak_problems(&response, &needles, &digit_needles));
+                found.extend(export_leak_problems(
+                    self.dir,
+                    expected,
+                    &response,
+                    &needles,
+                    &digit_needles,
+                ));
                 if signed_request {
                     found.extend(signed_refusal_problem(expected, &response));
                     signed_refusals.push((format!("{id} #{}", index + 1), refused_read(&response)));
@@ -5359,10 +5447,27 @@ impl Replay<'_> {
             if answered {
                 match placeholders.capture(id, step, expected, &response) {
                     Ok(values) => {
+                        // D246: a `reissue` value (the actor's own view id) is answered again.
+                        let reissued: Vec<&str> = expected["reissue"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str)
+                            .collect();
+                        let names: Vec<&String> = expected["capture"]
+                            .as_object()
+                            .map(|capture| capture.keys().collect())
+                            .unwrap_or_default();
+                        assert!(
+                            step.get("as").is_none() || reissued.is_empty(),
+                            "{id}: `reissue` goes on a step the running actor sends"
+                        );
                         captured_leaks.extend(
-                            values
+                            names
                                 .iter()
-                                .map(value_text)
+                                .zip(&values)
+                                .filter(|(name, _)| !reissued.contains(&name.as_str()))
+                                .map(|(_, value)| value_text(value))
                                 .filter(|text| text.chars().count() >= 4),
                         );
                         // D160: every created secret is a leak value, whatever its length.
@@ -5587,6 +5692,13 @@ impl Replay<'_> {
                 problems.extend(
                     leak_problems(&response, &needles, &digit_needles)
                         .into_iter()
+                        .chain(export_leak_problems(
+                            self.dir,
+                            expected,
+                            &response,
+                            &needles,
+                            &digit_needles,
+                        ))
                         .map(|message| format!("{id}: leak: {message}")),
                 );
             }
@@ -7132,7 +7244,7 @@ mod tests {
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
         // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
         // `signed-media-blocks` (D211), `detail-sections` (D212), `password-change` (D236) and
-        // `column-hidden-stack-child` (XIT-515), added since with the spec minor they
+        // `column-hidden-stack-child` (XIT-515), `table-export` (D245) and `table-views` (D246), added since with the spec minor they
         // first shipped in (a repin must not move them);
         // the optional
         // `login-throttle` (D178) carries no `since`.
@@ -7150,6 +7262,7 @@ mod tests {
                 | "detail-sections"
                 | "password-change" => "1.4.0",
                 "column-hidden-stack-child" => "1.5.0",
+                "table-export" | "table-views" => "1.7.0",
                 _ => "1.0.0",
             };
             assert_eq!(case["since"], since, "{}", entry.path().display());

@@ -29,11 +29,34 @@
     },
     {
       "actors": [
-        "admin",
         "manager",
         "readonly"
       ],
       "reason": "raw sensitive values",
+      "values": [
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "+12025550111",
+        "380501234567",
+        "2025550143"
+      ]
+    },
+    {
+      "actors": [
+        "admin"
+      ],
+      "reason": "raw sensitive values in the export file (admin sees them unmasked on the table page)",
+      "steps": [
+        "no-header",
+        "bad-format",
+        "unknown-table",
+        "csv",
+        "xlsx",
+        "csv-hidden-sort",
+        "filter-invalid",
+        "selection"
+      ],
       "values": [
         "+380501234567",
         "+12025550143",
@@ -59,7 +82,17 @@
       "actors": [
         "readonly"
       ],
-      "reason": "no export without the export ability",
+      "reason": "no export without the export ability (the table page shows these rows)",
+      "steps": [
+        "no-header",
+        "bad-format",
+        "unknown-table",
+        "csv",
+        "xlsx",
+        "csv-hidden-sort",
+        "filter-invalid",
+        "selection"
+      ],
       "values": [
         "Alpha Widget",
         "HYPERLINK",

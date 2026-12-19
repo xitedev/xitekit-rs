@@ -36,6 +36,7 @@
       "type": "text"
     },
     {
+      "filterable": true,
       "name": "status",
       "title": "Status",
       "type": "text"
@@ -45,6 +46,8 @@
   "filters": [
     {
       "name": "status",
+      "strategy": "exact",
+      "title": "Status",
       "type": "text"
     }
   ],

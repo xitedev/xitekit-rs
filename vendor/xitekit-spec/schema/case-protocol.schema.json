@@ -379,7 +379,7 @@
           "additionalProperties": false
         },
         "capture": {
-          "description": "D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`); the answer to an `as` step issues them to the other actor and keeps them for the running actor's later steps (D151): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the running actor's later answers.",
+          "description": "D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`); the answer to an `as` step issues them to the other actor and keeps them for the running actor's later steps (D151): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the running actor's later answers, but those `reissue` names.",
           "type": "object",
           "minProperties": 1,
           "propertyNames": {
@@ -388,6 +388,16 @@
           "additionalProperties": {
             "type": "string",
             "pattern": "^((/[^/]+)+|header:[A-Za-z][A-Za-z0-9-]*)$"
+          }
+        },
+        "reissue": {
+          "description": "D246: names of this step's `capture` that hold the id of a record the running actor owns and the server answers again on its later steps (a saved view's `/view/id`): they fill placeholders like any capture but are no leak values of the running actor's later answers. Only on a step the running actor sends (no `as`).",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
           }
         }
       },

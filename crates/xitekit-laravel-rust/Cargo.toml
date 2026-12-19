@@ -55,6 +55,8 @@ http = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
 # `headersLike` of the case runner (D133, feature `testing`; already in the tree).
 regex = { version = "1", optional = true }
+# Deflated entries of an XLSX export the case runner reads (D245, feature `testing`; already in the tree).
+flate2 = { version = "1", optional = true }
 
 [features]
 # `options::ModelOptions`: scoped options sources over a table. The application enables a
@@ -66,8 +68,11 @@ search-engine = ["laravel-rust/search"]
 # `mcp`: the MCP server and personal MCP tokens (D241–D243). The application enables a
 # laravel-rust database driver; none is chosen here.
 mcp = ["dep:xitekit-mcp", "dep:rmcp", "dep:tokio", "dep:http", "dep:http-body-util", "laravel-rust/database"]
+# `views`: the saved views store and endpoints (D246). The application enables a laravel-rust
+# database driver; none is chosen here.
+table-views = ["laravel-rust/database"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
-testing = ["dep:regex"]
+testing = ["dep:regex", "dep:flate2"]
 # The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
 # laravel-rust's drivers. An application enables its driver on laravel-rust itself.
 database-postgres = ["laravel-rust/database-postgres"]
@@ -151,3 +156,7 @@ required-features = ["testing"]
 [[test]]
 name = "mcp"
 required-features = ["mcp", "model-options", "testing"]
+
+[[test]]
+name = "export_views"
+required-features = ["table-views", "model-options", "testing"]

@@ -2438,6 +2438,52 @@ impl ResourceCaseBackend for Adapter {
                                 async move { table::button(adapter, &case, request, &key).await }
                             },
                         );
+                        let exporting = Arc::clone(&case);
+                        route.get(
+                            format!("{endpoint}/export").leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&exporting);
+                                async move { table::export(adapter, &case, request).await }
+                            },
+                        );
+                        for method in ["GET", "POST"] {
+                            let viewing = Arc::clone(&case);
+                            let handler = move |request: Request| {
+                                let case = Arc::clone(&viewing);
+                                async move { table::views(adapter, &case, request, None).await }
+                            };
+                            let path = format!("{endpoint}/views").leak();
+                            if method == "GET" {
+                                route.get(path, handler);
+                            } else {
+                                route.post(path, handler);
+                            }
+                        }
+                        for method in ["GET", "PUT", "DELETE"] {
+                            let viewing = Arc::clone(&case);
+                            let handler = move |Params(id): Params<String>, request: Request| {
+                                let case = Arc::clone(&viewing);
+                                async move {
+                                    table::views(adapter, &case, request, Some(&id)).await
+                                }
+                            };
+                            let path = format!("{endpoint}/views/{{id}}").leak();
+                            match method {
+                                "GET" => route.get(path, handler),
+                                "PUT" => route.put(path, handler),
+                                _ => route.delete(path, handler),
+                            };
+                        }
+                        // Another table id: the application knows no such table (one bare 404).
+                        for path in [
+                            "/_xk/table/{table}/export",
+                            "/_xk/table/{table}/views",
+                            "/_xk/table/{table}/views/{id}",
+                        ] {
+                            route.get(path, async || {
+                                xitekit_laravel_rust::bare_refusal(StatusCode::NOT_FOUND)
+                            });
+                        }
                         let selecting = Arc::clone(&case);
                         route.post(
                             format!("{endpoint}/selection").leak(),
@@ -2680,6 +2726,15 @@ impl ResourceCaseBackend for Adapter {
                 });
             })
             .create();
+        if case.input["table"].get("views").is_some() {
+            app.scope(async || {
+                db::default_connection()?
+                    .transaction(async |tx| xitekit_laravel_rust::views::schema::migrate(tx).await)
+                    .await
+            })
+            .await
+            .expect("the views table");
+        }
         let seed = portable_seed(&case.seed, database.engine());
         app.scope(async || {
             db::default_connection()?
@@ -3761,6 +3816,16 @@ impl ResourceCaseBackend for SignsInOnce {
 async fn a_restart_drops_the_session_and_needs_a_new_sign_in() {
     let case = d126_case(d126_steps);
     run_resource_case(&SignsInOnce(std::cell::RefCell::default()), case.path()).await;
+}
+
+#[laravel::test]
+async fn table_export_d245() {
+    run_resource_case(&Adapter::Sound, case("table-export")).await;
+}
+
+#[laravel::test]
+async fn table_views_d246() {
+    run_resource_case(&Adapter::Sound, case("table-views")).await;
 }
 
 #[laravel::test]
