@@ -1,0 +1,30 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term CAFE matches Café.",
+  "expected_ids": [
+    9
+  ],
+  "expected_ignored": [],
+  "id": "search/fold/latin",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Accents of Latin letters fold when the SearchSpec asks",
+  "url": "/products?search=CAFE"
+}

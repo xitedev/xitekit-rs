@@ -1,0 +1,34 @@
+[
+  [
+    "filter[status]",
+    "draft"
+  ],
+  [
+    "filter[price][from]",
+    "10"
+  ],
+  [
+    "filter[tags][]",
+    "a"
+  ],
+  [
+    "search",
+    "bolt"
+  ],
+  [
+    "search[sku]",
+    "AC"
+  ],
+  [
+    "strict",
+    "1"
+  ],
+  [
+    "sort",
+    "-name,id"
+  ],
+  [
+    "perPage",
+    "25"
+  ]
+]

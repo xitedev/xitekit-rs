@@ -1,0 +1,793 @@
+{
+  "steps": [
+    {
+      "as": "colleague",
+      "body": {
+        "name": "Colleague view",
+        "state": [
+          [
+            "filter[status]",
+            "peer-secret@example.net"
+          ]
+        ]
+      },
+      "id": "peer-create",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "id": "list-empty",
+      "method": "GET",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "default": true,
+        "name": "  Drafts  ",
+        "state": [
+          [
+            "filter[status]",
+            "draft"
+          ],
+          [
+            "filter[internal_code]",
+            "AC"
+          ],
+          [
+            "sort",
+            "-internal_code,name"
+          ],
+          [
+            "page",
+            "2"
+          ],
+          [
+            "filter[phone]",
+            "+380501234567"
+          ]
+        ]
+      },
+      "csrf": "absent",
+      "id": "create-no-csrf",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "default": true,
+        "name": "  Drafts  ",
+        "state": [
+          [
+            "filter[status]",
+            "draft"
+          ],
+          [
+            "filter[internal_code]",
+            "AC"
+          ],
+          [
+            "sort",
+            "-internal_code,name"
+          ],
+          [
+            "page",
+            "2"
+          ],
+          [
+            "filter[phone]",
+            "+380501234567"
+          ]
+        ]
+      },
+      "csrf": "wrong",
+      "id": "create-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "default": true,
+        "name": "  Drafts  ",
+        "state": [
+          [
+            "filter[status]",
+            "draft"
+          ],
+          [
+            "filter[internal_code]",
+            "AC"
+          ],
+          [
+            "sort",
+            "-internal_code,name"
+          ],
+          [
+            "page",
+            "2"
+          ],
+          [
+            "filter[phone]",
+            "+380501234567"
+          ]
+        ]
+      },
+      "id": "create",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Drafts",
+        "state": []
+      },
+      "id": "name-taken",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Bad\u0007name",
+        "state": []
+      },
+      "id": "name-control",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Broken",
+        "state": [
+          [
+            "filter[status]",
+            "dr\u0000aft"
+          ]
+        ]
+      },
+      "id": "state-control",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Long",
+        "state": [
+          [
+            "filter[status]",
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        ]
+      },
+      "id": "state-long",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Many",
+        "state": [
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "sort",
+            "name"
+          ]
+        ]
+      },
+      "id": "state-pairs",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Heavy",
+        "state": [
+          [
+            "filter[status]",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "filter[status]",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "filter[status]",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "filter[status]",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "filter[status]",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ]
+      },
+      "id": "state-bytes",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Sorted",
+        "state": [
+          [
+            "sort",
+            "name\u0000"
+          ]
+        ]
+      },
+      "id": "state-sort-control",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Published",
+        "state": [
+          [
+            "filter[status]",
+            "published"
+          ]
+        ]
+      },
+      "id": "create-second",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "name": "Third",
+        "state": []
+      },
+      "id": "limit",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "body": {
+        "default": true
+      },
+      "csrf": "absent",
+      "id": "default-second-no-csrf",
+      "method": "PUT",
+      "url": "/_xk/table/items/views/{{secondView}}"
+    },
+    {
+      "body": {
+        "default": true
+      },
+      "id": "default-second",
+      "method": "PUT",
+      "url": "/_xk/table/items/views/{{secondView}}"
+    },
+    {
+      "body": {
+        "default": true
+      },
+      "id": "default-back",
+      "method": "PUT",
+      "url": "/_xk/table/items/views/{{ownView}}"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "page-default",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "id": "get-own",
+      "method": "GET",
+      "url": "/_xk/table/items/views/{{ownView}}"
+    },
+    {
+      "id": "peer-get",
+      "method": "GET",
+      "url": "/_xk/table/items/views/{{peerView}}"
+    },
+    {
+      "body": {
+        "name": "Mine now"
+      },
+      "id": "peer-put",
+      "method": "PUT",
+      "url": "/_xk/table/items/views/{{peerView}}"
+    },
+    {
+      "id": "peer-delete",
+      "method": "DELETE",
+      "url": "/_xk/table/items/views/{{peerView}}"
+    },
+    {
+      "id": "unknown-get",
+      "method": "GET",
+      "url": "/_xk/table/items/views/{{unknownView}}"
+    },
+    {
+      "id": "other-table",
+      "method": "GET",
+      "url": "/_xk/table/other/views/{{ownView}}"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "no-header",
+      "method": "GET",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "id": "export-absent",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=csv"
+    },
+    {
+      "id": "apply",
+      "method": "GET",
+      "url": "/items?filter[status]=draft&filter[internal_code]=AC&sort=-internal_code,name&filter[phone]=%2B380501234567"
+    },
+    {
+      "becomes": "viewer",
+      "id": "list-after-change",
+      "method": "GET",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "page-after-change",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "id": "apply-after-change",
+      "method": "GET",
+      "url": "/items?filter[status]=draft&filter[internal_code]=AC&sort=-internal_code,name&filter[phone]=%2B380501234567"
+    },
+    {
+      "body": {},
+      "csrf": "wrong",
+      "id": "delete-wrong-csrf",
+      "method": "DELETE",
+      "url": "/_xk/table/items/views/{{ownView}}"
+    },
+    {
+      "body": {},
+      "id": "delete",
+      "method": "DELETE",
+      "url": "/_xk/table/items/views/{{ownView}}"
+    },
+    {
+      "id": "get-deleted",
+      "method": "GET",
+      "url": "/_xk/table/items/views/{{ownView}}"
+    },
+    {
+      "body": {
+        "name": "Colleague view",
+        "state": []
+      },
+      "id": "create-peer-name",
+      "method": "POST",
+      "url": "/_xk/table/items/views"
+    },
+    {
+      "id": "get-peer-name",
+      "method": "GET",
+      "url": "/_xk/table/items/views/{{peerNameView}}"
+    }
+  ],
+  "vars": {
+    "ownView": "vw-unused-own-000000",
+    "peerNameView": "vw-unused-name-00000",
+    "peerView": "vw-unused-peer-00000",
+    "secondView": "vw-unused-second-000",
+    "unknownView": "vw-never-issued-0000"
+  }
+}

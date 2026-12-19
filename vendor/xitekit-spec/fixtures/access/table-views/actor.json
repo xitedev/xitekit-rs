@@ -1,0 +1,80 @@
+{
+  "admin": {
+    "abilities": [
+      "items.view",
+      "items.view_any",
+      "items.internal.view",
+      "items.phone.unmask"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "colleague": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "colleague@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Colleague User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "manager": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "remote": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 20
+    },
+    "email": "remote@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Remote User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "viewer": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 20
+    },
+    "email": "viewer@example.com",
+    "id": 5,
+    "locale": "en",
+    "name": "Viewer Profile",
+    "roles": [
+      "viewer"
+    ]
+  }
+}

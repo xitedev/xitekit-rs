@@ -1,0 +1,36 @@
+{
+  "allowlist": [
+    "name",
+    "sku",
+    "brand.name"
+  ],
+  "driver": "sql",
+  "enabled": true,
+  "exact": [
+    "sku"
+  ],
+  "fields": [
+    "name",
+    "sku",
+    "phone"
+  ],
+  "foldAccents": true,
+  "keyExact": true,
+  "minLength": 2,
+  "mode": "hybrid",
+  "placeholder": "Search",
+  "relations": [
+    {
+      "fields": [
+        "name"
+      ],
+      "path": "brand"
+    }
+  ],
+  "splitByComma": true,
+  "strategy": {
+    "name": "like",
+    "sku": "prefix"
+  },
+  "strictToggle": true
+}

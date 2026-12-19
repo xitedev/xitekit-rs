@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "text/csv"
+      },
+      "id": "no-header",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=csv"
+    },
+    {
+      "id": "bad-format",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=pdf"
+    },
+    {
+      "id": "unknown-table",
+      "method": "GET",
+      "url": "/_xk/table/nope/export?format=csv"
+    },
+    {
+      "id": "csv",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=csv&sort=note&page=2&perPage=1"
+    },
+    {
+      "id": "xlsx",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=xlsx&filter[status]=draft&sort=-note"
+    },
+    {
+      "id": "csv-hidden-sort",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=csv&filter[status]=draft&sort=-internal_code"
+    },
+    {
+      "id": "filter-invalid",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=csv&filter[status]=%00"
+    },
+    {
+      "body": {
+        "keys": [
+          1,
+          3
+        ],
+        "op": "add"
+      },
+      "id": "select",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "id": "selection",
+      "method": "GET",
+      "url": "/_xk/table/items/export?format=xlsx&selection=1"
+    }
+  ]
+}

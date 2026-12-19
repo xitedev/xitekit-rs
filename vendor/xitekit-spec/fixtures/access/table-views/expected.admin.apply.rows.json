@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "filters": {
+      "internal_code": "AC",
+      "phone": "+380501234567",
+      "status": "draft"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-internal_code,name",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "internal_code": {
+          "v": "AC-001"
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "phone": {
+          "v": "+380501234567"
+        },
+        "status": {
+          "v": "draft"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

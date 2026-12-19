@@ -272,6 +272,14 @@ pub struct Column {
     /// an actor who may see it unmasked. Never on the wire.
     #[serde(skip)]
     pub sensitive: bool,
+    /// D245: the mask a `sensitive` column carries in every export file, also for an actor who
+    /// sees it unmasked ([`Column::sensitive_mask`]). Never on the wire.
+    #[serde(skip)]
+    pub sensitive_mask: Option<Mask>,
+    /// D247: NULL values sort first in both directions ([`Column::sort_nulls_first`]); by
+    /// default they sort last. Never on the wire.
+    #[serde(skip)]
+    pub sort_nulls_first: bool,
     /// `text`: format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<TextFormat>,
@@ -634,6 +642,8 @@ impl Column {
             revealable: None,
             depends_on_sensitive: None,
             sensitive: false,
+            sensitive_mask: None,
+            sort_nulls_first: false,
             format: None,
             format_options: None,
             paint_over_text: None,
@@ -797,6 +807,25 @@ impl Column {
     #[must_use]
     pub fn sensitive(mut self) -> Self {
         self.sensitive = true;
+        self
+    }
+
+    /// [`sensitive`](Self::sensitive), with the mask every export file carries for this column
+    /// (D245 item 5): a file leaves the application's access control, so a sensitive value is
+    /// never in it in clear, also for an actor who sees it unmasked on screen. A table with an
+    /// export needs it on every sensitive column that is not [`masked`](Self::masked).
+    #[must_use]
+    pub fn sensitive_mask(mut self, mask: Mask) -> Self {
+        self.sensitive = true;
+        self.sensitive_mask = Some(mask);
+        self
+    }
+
+    /// D247: rows whose value is NULL sort first in both directions (`sortNulls: "first"`,
+    /// server only); see [`TableQuery::order`](crate::TableQuery::order).
+    #[must_use]
+    pub fn sort_nulls_first(mut self) -> Self {
+        self.sort_nulls_first = true;
         self
     }
 

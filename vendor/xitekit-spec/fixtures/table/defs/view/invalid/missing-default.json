@@ -1,0 +1,14 @@
+{
+  "id": "Vw3kQ9zT1xY7pL2m",
+  "name": "Drafts",
+  "state": [
+    [
+      "filter[status]",
+      "draft"
+    ],
+    [
+      "sort",
+      "name"
+    ]
+  ]
+}

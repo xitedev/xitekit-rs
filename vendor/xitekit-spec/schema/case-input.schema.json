@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.6.0/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.7.0/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (\u00a77): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -336,6 +336,13 @@
         "sortable": {
           "type": "boolean"
         },
+        "sortNulls": {
+          "description": "D247: where rows whose sort value is NULL go, in both directions (default `last`): `sort=x` and `sort=-x` both list them after every row with a value unless the column declares `first`. A server declaration; never on the wire.",
+          "enum": [
+            "last",
+            "first"
+          ]
+        },
         "filterable": {
           "type": "boolean"
         },
@@ -621,6 +628,42 @@
         },
         "selectable": {
           "type": "boolean"
+        },
+        "export": {
+          "description": "D245: the table's export (`table.schema.json#/$defs/export`). `ability` is the export ability an actor needs (never implied by `see`) for `export` to be in its table schema and for `GET {endpoint}/export` to serve a file. The file is named `<filename or table id>-<clock date, UTC>.<format>`.",
+          "type": "object",
+          "required": [
+            "formats",
+            "ability"
+          ],
+          "properties": {
+            "formats": {
+              "$ref": "table.schema.json#/$defs/export/properties/formats"
+            },
+            "maxRows": {
+              "$ref": "table.schema.json#/$defs/export/properties/maxRows"
+            },
+            "delimiter": {
+              "$ref": "table.schema.json#/$defs/export/properties/delimiter"
+            },
+            "filename": {
+              "$ref": "table.schema.json#/$defs/export/properties/filename"
+            },
+            "ability": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
+        },
+        "views": {
+          "description": "D246: saved views of the table (`table.schema.json#/$defs/views`): every actor who gets the table keeps up to `max` views (default 20) of its own.",
+          "type": "object",
+          "properties": {
+            "max": {
+              "$ref": "table.schema.json#/$defs/views/properties/max"
+            }
+          },
+          "additionalProperties": false
         },
         "commands": {
           "type": "array",

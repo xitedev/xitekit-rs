@@ -138,6 +138,9 @@ pub struct SearchSpec {
     /// Strategies by field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strategy: Option<BTreeMap<String, SearchStrategy>>,
+    /// D247: fold the accents of Latin letters on both sides ([`fold_accents`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold_accents: Option<bool>,
 }
 
 impl SearchSpec {
@@ -148,6 +151,21 @@ impl SearchSpec {
             fields: Some(fields.into_iter().map(Into::into).collect()),
             ..Self::default()
         }
+    }
+
+    /// D247: also fold the accents of Latin letters (`é` matches `e`); Cyrillic `й ї ё ў` never
+    /// fold. The application compares both sides through [`fold_accents`] (or a database
+    /// function that passes the `search/fold` vectors).
+    #[must_use]
+    pub fn fold_accents(mut self, fold: bool) -> Self {
+        self.fold_accents = Some(fold);
+        self
+    }
+
+    /// Whether accents fold (D247; default off).
+    #[must_use]
+    pub fn folds_accents(&self) -> bool {
+        self.fold_accents == Some(true)
     }
 
     /// Add a searched relation.
@@ -293,4 +311,66 @@ impl<'de> Deserialize<'de> for SearchSpec {
             None => Ok(spec),
         }
     }
+}
+
+/// Whether `c` is a letter of the Latin script (Script=Latin, the blocks that hold it).
+fn is_latin(c: char) -> bool {
+    c.is_ascii_alphabetic()
+        || matches!(u32::from(c),
+            0x00AA | 0x00BA
+            | 0x00C0..=0x00D6
+            | 0x00D8..=0x00F6
+            | 0x00F8..=0x024F
+            | 0x0250..=0x02AF
+            | 0x1D00..=0x1D25
+            | 0x1D2C..=0x1D5C
+            | 0x1D62..=0x1D65
+            | 0x1D6B..=0x1D77
+            | 0x1D79..=0x1DBE
+            | 0x1E00..=0x1EFF
+            | 0x2071 | 0x207F
+            | 0x2090..=0x209C
+            | 0x212A | 0x212B | 0x2132 | 0x214E
+            | 0x2160..=0x2188
+            | 0x2C60..=0x2C7F
+            | 0xA722..=0xA787
+            | 0xA78B..=0xA7FF
+            | 0xAB30..=0xAB5A
+            | 0xAB5C..=0xAB64
+            | 0xFB00..=0xFB06
+            | 0xFF21..=0xFF3A
+            | 0xFF41..=0xFF5A)
+}
+
+/// D247 item 3: `text` with the accents of Latin letters folded: decomposed (NFD), every
+/// nonspacing mark that follows a Latin base letter removed, recomposed (NFC). Marks after any
+/// other base stay, so `й Й ї Ї ё Ё ў Ў` never fold; letters without a canonical decomposition
+/// (`ø`, `ł`, `đ`, `ß`, `æ`) stay. Apply it after the case folding of Q9, to both the term and
+/// the stored text.
+///
+/// ```
+/// use xitekit_core::fold_accents;
+///
+/// assert_eq!(fold_accents("Café"), "Cafe");
+/// assert_eq!(fold_accents("Łódź"), "Łodz");
+/// assert_eq!(fold_accents("Гайка Їжак Ёлка Ўзбек"), "Гайка Їжак Ёлка Ўзбек");
+/// ```
+#[must_use]
+pub fn fold_accents(text: &str) -> String {
+    use unicode_normalization::UnicodeNormalization as _;
+    use unicode_normalization::char::is_combining_mark;
+
+    let mut out = String::with_capacity(text.len());
+    let mut latin_base = false;
+    for c in text.nfd() {
+        if is_combining_mark(c) {
+            if !latin_base {
+                out.push(c);
+            }
+            continue;
+        }
+        latin_base = is_latin(c);
+        out.push(c);
+    }
+    out.nfc().collect()
 }

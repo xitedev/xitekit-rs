@@ -1,0 +1,120 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.1"
+  ],
+  "description": "D245 item 4: the Content-Disposition value of a table export: the base cleaned, the UTC date, the format, an ASCII filename and an RFC 8187 filename*.",
+  "id": "export/filename",
+  "kind": "exportFilename",
+  "title": "Export file names are cleaned and encoded",
+  "vectors": [
+    {
+      "expected": "attachment; filename=\"items-2026-12-04.csv\"; filename*=UTF-8''items-2026-12-04.csv",
+      "input": {
+        "base": "items",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "the table id as the base"
+    },
+    {
+      "expected": "attachment; filename=\"Price list-2026-12-04.xlsx\"; filename*=UTF-8''Price%20list-2026-12-04.xlsx",
+      "input": {
+        "base": "Price list",
+        "date": "2026-12-04",
+        "format": "xlsx"
+      },
+      "note": "a space is kept in filename and encoded in filename*"
+    },
+    {
+      "expected": "attachment; filename=\"____ __________-2026-12-04.csv\"; filename*=UTF-8''%D0%97%D0%B2%D1%96%D1%82%20%D1%82%D0%BE%D0%B2%D0%B0%D1%80%D0%B8%D1%86%D1%96%D0%BD%D0%B8-2026-12-04.csv",
+      "input": {
+        "base": "Звіт: товари/ціни",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "reserved characters removed; non-ASCII becomes _ in filename and UTF-8 in filename*"
+    },
+    {
+      "expected": "attachment; filename=\"etcpasswd-2026-12-04.csv\"; filename*=UTF-8''etcpasswd-2026-12-04.csv",
+      "input": {
+        "base": "../../etc/passwd",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "slashes removed, then leading dots"
+    },
+    {
+      "expected": "attachment; filename=\"export-2026-12-04.csv\"; filename*=UTF-8''export-2026-12-04.csv",
+      "input": {
+        "base": "...",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "nothing left: the base is export"
+    },
+    {
+      "expected": "attachment; filename=\"abcd-2026-12-04.csv\"; filename*=UTF-8''abcd-2026-12-04.csv",
+      "input": {
+        "base": "a\"b\\c\u0007d",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "quotes, backslashes and control characters removed"
+    },
+    {
+      "expected": "attachment; filename=\"Orders 2026-2026-12-04.xlsx\"; filename*=UTF-8''Orders%202026-2026-12-04.xlsx",
+      "input": {
+        "base": "  Orders \t 2026  ",
+        "date": "2026-12-04",
+        "format": "xlsx"
+      },
+      "note": "white space collapsed and trimmed"
+    },
+    {
+      "expected": "attachment; filename=\"Caf_-2026-12-04.csv\"; filename*=UTF-8''Caf%C3%A9-2026-12-04.csv",
+      "input": {
+        "base": "Café",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "one non-ASCII letter"
+    },
+    {
+      "expected": "attachment; filename=\"hidden-2026-12-04.csv\"; filename*=UTF-8''hidden-2026-12-04.csv",
+      "input": {
+        "base": ". .hidden",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "dots and white space are stripped together from the start"
+    },
+    {
+      "expected": "attachment; filename=\"a b-2026-12-04.csv\"; filename*=UTF-8''a%20b-2026-12-04.csv",
+      "input": {
+        "base": "a\tb",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "a tab is white space, so it becomes one space"
+    },
+    {
+      "expected": "attachment; filename=\"xy-2026-12-04.xlsx\"; filename*=UTF-8''xy-2026-12-04.xlsx",
+      "input": {
+        "base": "x‮y",
+        "date": "2026-12-04",
+        "format": "xlsx"
+      },
+      "note": "format characters (Cf) such as a right-to-left override are removed"
+    },
+    {
+      "expected": "attachment; filename=\"export-2026-12-04.csv\"; filename*=UTF-8''export-2026-12-04.csv",
+      "input": {
+        "base": "​",
+        "date": "2026-12-04",
+        "format": "csv"
+      },
+      "note": "a name of only a zero-width space is empty, so export"
+    }
+  ]
+}

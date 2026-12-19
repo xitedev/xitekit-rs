@@ -1,0 +1,15 @@
+{
+  "default": false,
+  "id": "abc",
+  "name": "Drafts",
+  "state": [
+    [
+      "filter[status]",
+      "draft"
+    ],
+    [
+      "sort",
+      "name"
+    ]
+  ]
+}

@@ -5680,6 +5680,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]

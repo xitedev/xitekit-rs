@@ -16,6 +16,8 @@ include = ["src/**", "README.md", "LICENSE"]
 serde.workspace = true
 serde_json.workspace = true
 rust_decimal.workspace = true
+# D247 accent folding (NFD / NFC; already in the tree through url and idna).
+unicode-normalization = "0.1.24"
 
 [dev-dependencies]
 jsonschema = { version = "0.64", default-features = false }

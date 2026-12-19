@@ -1,0 +1,14 @@
+{
+  "default": true,
+  "name": "Drafts",
+  "state": [
+    [
+      "filter[status]",
+      "draft"
+    ],
+    [
+      "page",
+      "3"
+    ]
+  ]
+}

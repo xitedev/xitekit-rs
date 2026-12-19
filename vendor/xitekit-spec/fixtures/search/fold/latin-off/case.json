@@ -1,0 +1,27 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247, Q9: without foldAccents the term cafe does not match Café.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/fold/latin-off",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ]
+  },
+  "title": "Accents count without foldAccents",
+  "url": "/products?search=cafe"
+}

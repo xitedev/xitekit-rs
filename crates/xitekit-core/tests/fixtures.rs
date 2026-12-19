@@ -25,6 +25,10 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D246: 4096 bytes of UTF-8 over all keys and values of a view state is a `check:schema`
+    // rule; `TableView` and `TableViews` refuse more.
+    "table/defs/view/invalid/state-4097-bytes.json",
+    "table/invalid/views-default-state-4097-bytes.json",
     // D228: flow ids, lanes, edges and drawer rows, and waterfall kind rules and totals are
     // `check:schema` rules.
     "dashboard/defs/chart/invalid/totals-on-bar.json",
@@ -521,6 +525,10 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("reveal", Some("request")) => roundtrip::<xk::RevealRequest>,
         ("common", Some("auditEntry")) => roundtrip::<xk::AuditEntry>,
         ("table", Some("reorderRequest")) => roundtrip::<xk::ReorderRequest>,
+        ("table", Some("export")) => roundtrip::<xk::TableExport>,
+        ("table", Some("view")) => roundtrip::<xk::TableView>,
+        ("table", Some("viewList")) => roundtrip::<xk::TableViewList>,
+        ("table", Some("viewSaveResponse")) => roundtrip::<xk::ViewSaveResponse>,
         ("upload", None) => roundtrip::<xk::UploadResponse>,
         ("upload", Some("token")) => roundtrip::<xk::UploadToken>,
         ("upload", Some("item")) => roundtrip::<xk::FileItem>,

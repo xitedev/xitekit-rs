@@ -1,0 +1,30 @@
+{
+  "$v": 1,
+  "actors": "../../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "D247: with foldAccents the term гайка matches Гайка and not Гаика.",
+  "expected_ids": [
+    10
+  ],
+  "expected_ignored": [],
+  "id": "search/fold/short-i",
+  "input": "../../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "foldAccents": true
+  },
+  "title": "Ukrainian й never folds to и",
+  "url": "/products?search=%D0%B3%D0%B0%D0%B9%D0%BA%D0%B0"
+}
