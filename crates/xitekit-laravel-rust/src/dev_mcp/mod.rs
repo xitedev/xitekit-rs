@@ -62,12 +62,6 @@ pub trait DevMcpApp: Send + Sync + 'static {
     /// `request` sent as the user `key` (`request.acting_as(&user)`), or `None` when no user has
     /// that key. Look the key up exactly as the application's user store does.
     fn act_as<'a>(&'a self, key: &'a str, request: TestRequest) -> ActAs<'a>;
-
-    /// The database connections the pages use besides the default one; each runs inside a
-    /// transaction that rolls back too.
-    fn connections(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 /// The kind of a listed page.
@@ -280,5 +274,17 @@ mod tests {
         assert!(!route_allowed("//example.test/items/3", &pages));
         assert!(!route_allowed("/_xk/../logout", &pages));
         assert!(!route_allowed("items/3", &pages));
+        for tricked in [
+            "/_xk/%2e%2e/logout",
+            "/_xk/%2E%2E/logout",
+            "/_xk/a%2fb",
+            "/_xk\\..\\logout",
+            "/_xk//x",
+            "/items/3/../../logout",
+            "/items/%2e%2e",
+            "/\\example.test/items/3",
+        ] {
+            assert!(!route_allowed(tricked, &pages), "{tricked}");
+        }
     }
 }

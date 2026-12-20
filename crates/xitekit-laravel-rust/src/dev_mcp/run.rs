@@ -11,6 +11,7 @@ use std::cell::RefCell;
 
 use laravel::Application;
 use laravel::config::cache::StoreConfig;
+use laravel::config::database::ConnectionConfig;
 use laravel::config::session::Driver;
 use laravel::db::Connection;
 use laravel::testing::{MakesHttpRequests, TestResponse};
@@ -143,17 +144,40 @@ async fn read_only(connection: &Connection) -> bool {
 
 const PROBE_ROLLBACK: &str = "xitekit dev MCP: writable probe rolled back";
 
-/// The first connection, by name, that accepts writes; `None` when all are read-only.
-async fn writable(connections: &[Option<String>]) -> Option<String> {
-    for name in connections {
-        let connection = match name {
-            None => laravel::db::default_connection(),
-            Some(name) => laravel::db::connection(name),
+/// Whether every physical connection of `config`'s pool starts read-only for MySQL or MariaDB:
+/// their read-only setting belongs to one session, so the probe of one pooled session proves
+/// nothing for the others unless each starts read-only or the pool holds one session.
+fn every_session_read_only(config: &ConnectionConfig) -> bool {
+    config.max_connections == 1
+        || config.init_sql.iter().any(|sql| {
+            let words: Vec<String> = sql
+                .as_str()
+                .split_whitespace()
+                .map(str::to_ascii_lowercase)
+                .collect();
+            words.join(" ").contains("transaction read only")
+        })
+}
+
+/// The first configured connection, by name, that may accept writes; `None` when all are
+/// read-only. Every connection the application configures is checked, not only the ones its
+/// pages are known to use.
+async fn writable(application: &Application) -> Option<String> {
+    let database = &application.config().database;
+    for (name, config) in &database.connections {
+        // A split connection writes to an endpoint the probe's read never reaches.
+        if config.write.is_some() || config.read.is_some() {
+            return Some(name.clone());
+        }
+        let Ok(connection) = laravel::db::connection(name) else {
+            return Some(name.clone());
         };
-        let label = name.clone().unwrap_or_else(|| "default".to_owned());
-        match connection {
-            Ok(connection) if read_only(&connection).await => {}
-            _ => return Some(label),
+        let per_session = matches!(connection.driver_name(), "MySQL" | "MariaDB");
+        if per_session && !every_session_read_only(config) {
+            return Some(name.clone());
+        }
+        if !read_only(&connection).await {
+            return Some(name.clone());
         }
     }
     None
@@ -175,6 +199,9 @@ pub(crate) async fn run(
     let _processes = laravel::process::fake();
     let _http = laravel::http::client::fake().prevent_stray_requests();
 
+    if let Some(name) = writable(application).await {
+        return Err(Refused::Writable(name));
+    }
     let mut request = application.get(route);
     if route.starts_with(super::PROTOCOL_PREFIX) {
         // As the renderer sends its plain-JSON calls (D24).
@@ -189,12 +216,6 @@ pub(crate) async fn run(
     else {
         return Err(Refused::UnknownUser);
     };
-    let connections: Vec<Option<String>> = std::iter::once(None)
-        .chain(app.connections().into_iter().map(Some))
-        .collect();
-    if let Some(name) = writable(&connections).await {
-        return Err(Refused::Writable(name));
-    }
     let (response, captured) = CAPTURED
         .scope(RefCell::new(None), async {
             let response = request.await;
@@ -260,7 +281,7 @@ fn read(response: &TestResponse, captured: Option<Vec<Element>>) -> Result<Ran, 
 
 /// The page of an Inertia root document: the JSON of `<script data-page=.. type="application/json">`.
 fn inertia_page(html: &str) -> Option<Value> {
-    let start = html.find("<script data-page=")?;
+    let start = html.rfind("<script data-page=\"app\"")?;
     let rest = &html[start..];
     let open = rest.find('>')?;
     let rest = &rest[open + 1..];

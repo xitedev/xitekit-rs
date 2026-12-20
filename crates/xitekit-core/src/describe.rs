@@ -89,7 +89,10 @@ pub struct Element {
 /// Every element `schema` declares, in declaration order.
 #[must_use]
 pub fn describe(schema: &PageSchema) -> Vec<Element> {
-    let mut out = Elements(Vec::new());
+    let mut out = Elements {
+        list: Vec::new(),
+        under_unseen: false,
+    };
     match schema {
         PageSchema::Table(table) => out.table("", table),
         PageSchema::Form(form) => out.form(form),
@@ -99,10 +102,14 @@ pub fn describe(schema: &PageSchema) -> Vec<Element> {
         }
         PageSchema::Detail(detail) => out.detail(detail),
     }
-    out.0
+    out.list
 }
 
-struct Elements(Vec<Element>);
+struct Elements {
+    list: Vec<Element>,
+    /// Set while walking the contents of an element the actor does not receive.
+    under_unseen: bool,
+}
 
 impl Elements {
     fn push(
@@ -113,8 +120,8 @@ impl Elements {
         gate: &Gate,
         flags: Vec<ElementFlag>,
     ) {
-        let seen = gate.is_visible();
-        self.0.push(Element {
+        let seen = !self.under_unseen && gate.is_visible();
+        self.list.push(Element {
             kind,
             path,
             name: name.to_owned(),
@@ -253,7 +260,8 @@ impl Elements {
         seen: bool,
         flags: Vec<ElementFlag>,
     ) {
-        self.0.push(Element {
+        let seen = seen && !self.under_unseen;
+        self.list.push(Element {
             kind,
             path,
             name: name.to_owned(),
@@ -296,7 +304,10 @@ impl Elements {
             ..
         } = &widget.kind
         {
+            let outer = self.under_unseen;
+            self.under_unseen = outer || !widget.gate().is_visible();
             self.table(&format!("{path}."), table);
+            self.under_unseen = outer;
         }
     }
 
@@ -383,6 +394,32 @@ impl Elements {
                 seen,
                 flags,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dashboard::Dashboard;
+    use crate::table_data::{Cell, Row, TableData, TableMeta};
+
+    #[test]
+    fn contents_of_an_unseen_widget_are_unseen() {
+        let table = Table::new("orders").column(Column::text("number"));
+        let data = TableData::new(
+            vec![Row::new(1).cell("number", Cell::new("A-1"))],
+            TableMeta::paginate(1, 25, 1),
+        );
+        let none: &[&str] = &[];
+        let page = Dashboard::new("home")
+            .widget(Widget::table("orders", table, data).can("orders.see"))
+            .authorize(none);
+        let elements = describe(&PageSchema::Dashboard(page));
+        assert!(elements.len() >= 2, "{elements:?}");
+        for element in &elements {
+            assert!(!element.seen, "{} is reported seen", element.path);
+            assert_eq!(element.flags, None);
         }
     }
 }

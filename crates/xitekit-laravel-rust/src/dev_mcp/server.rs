@@ -299,14 +299,14 @@ async fn tool(
             let route = args.text("route", 0, 2048)?;
             let user = args.user()?;
             let as_value = args.0.get("as").cloned();
-            Ok(doctor::report(
+            doctor::report(
                 app,
                 application,
                 route.as_deref(),
                 user.as_deref(),
                 as_value,
             )
-            .await)
+            .await
         }
         _ => refused("Unknown tool."),
     }?;

@@ -17,6 +17,8 @@ const MARKER: &str = "zq7Marker4Kx";
 struct Demo {
     writable: Application,
     dev: Application,
+    url: String,
+    read_only_url: String,
 }
 
 fn read_only_url(url: &str) -> Option<String> {
@@ -33,11 +35,16 @@ fn read_only_url(url: &str) -> Option<String> {
 }
 
 fn configured(url: &str, env: &str) -> Application {
+    configured_with(url, env, &[])
+}
+
+/// As [`configured`], with `extra` environment set last.
+fn configured_with(url: &str, env: &str, extra: &[(&str, &str)]) -> Application {
     let options = crate::DemoOptions {
         mcp: true,
         ..crate::DemoOptions::default()
     };
-    crate::app_with(Some(options))
+    let builder = crate::app_with(Some(options))
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_env(
             "DB_CONNECTION",
@@ -52,7 +59,12 @@ fn configured(url: &str, env: &str) -> Application {
         .with_env("DATABASE_URL", url)
         .with_env("APP_ENV", env)
         .with_env("CACHE_STORE", "memory")
-        .with_env("SESSION_DRIVER", "cookie")
+        .with_env("SESSION_DRIVER", "cookie");
+    extra
+        .iter()
+        .fold(builder, |builder, (name, value)| {
+            builder.with_env(*name, *value)
+        })
         .create()
 }
 
@@ -68,6 +80,8 @@ async fn demo(directory: &std::path::Path, env: &str) -> Option<Demo> {
     Some(Demo {
         writable,
         dev: configured(&read_only, env),
+        url: database.url().to_owned(),
+        read_only_url: read_only,
     })
 }
 
@@ -357,6 +371,44 @@ async fn a_run_writes_nothing_and_refuses_what_it_may_not_run() {
         assert!(error.contains(expected), "{arguments}: {error}");
     }
     assert_eq!(count(&app, "brands").await, before);
+}
+
+/// The runs refuse what could keep or write anything: a store outside the process, a split
+/// connection whose writer the probe never reaches, and doctor says so instead of a clean report.
+#[laravel::test]
+async fn runs_refuse_stores_and_connections_they_cannot_contain() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let Some(demo) = demo(directory.path(), "testing").await else {
+        return;
+    };
+    let before = count(&demo.dev, "brands").await;
+    let page = json!({"route": "/_xk/dev-mcp-probe", "as": ADMIN});
+    for extra in [
+        [("SESSION_DRIVER", "file")],
+        [("CACHE_STORE", "database")],
+        [("DB_WRITE_URL", demo.url.as_str())],
+        [("DB_READ_HOSTS", demo.read_only_url.as_str())],
+    ] {
+        let app = configured_with(&demo.read_only_url, "testing", &extra);
+        let expected = if extra[0].0.starts_with("DB_") {
+            "read-only"
+        } else {
+            "cache store"
+        };
+        for tool in ["describe-page", "page-schema"] {
+            let error = call(&app, tool, page.clone()).await.unwrap_err();
+            assert!(error.contains(expected), "{extra:?} {tool}: {error}");
+        }
+        let error = call(&app, "doctor", json!({"as": ADMIN}))
+            .await
+            .unwrap_err();
+        assert!(error.contains(expected), "{extra:?} doctor: {error}");
+    }
+    let error = call(&demo.dev, "doctor", json!({"route": "/nowhere"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("No listed page"), "{error}");
+    assert_eq!(count(&demo.dev, "brands").await, before);
 }
 
 #[laravel::test]

@@ -56,16 +56,22 @@ impl DevMcpApp for Pages {
 //     .with_commands(|commands, _| dev_mcp::register(commands))
 ```
 
-`DevPage::menu` and `DevPage::ability` add the menu path and the ability that opens a page. `DevMcpApp::connections` names the database connections besides the default one.
+`DevPage::menu` and `DevPage::ability` add the menu path and the ability that opens a page.
 
 ## What a page run needs
 
 `describe-page`, `page-schema` and `doctor` with `as` run the real GET handler in-process as that user, with the application's middleware, scope and policies. laravel-rust 0.4 starts every request outside the caller's transaction, so the server cannot roll back what a handler writes. It runs pages only while:
 
-- every connection is **read-only** for its process: SQLite `?mode=ro`, PostgreSQL `?options=-c%20default_transaction_read_only%3Don`, MySQL a user whose session has `transaction_read_only` (checked on every call; a writable connection refuses the call);
+- every connection the application configures is **read-only** for its process, checked before every call: SQLite `?mode=ro`; PostgreSQL `?options=-c%20default_transaction_read_only%3Don`; MySQL and MariaDB a session that starts read-only on every pooled connection, set with `ConnectionConfig::initialize("SET SESSION TRANSACTION READ ONLY")` (or a pool of one connection, `DB_MAX_CONNECTIONS=1`), since their read-only setting belongs to one session. A connection with a separate writer or readers (`DB_WRITE_URL`, `DB_READ_HOSTS`) is refused, because the probe's read never reaches the writer;
 - the default cache store is `memory` or `discard`, and the session driver `memory` or `cookie` (`CACHE_STORE`, `SESSION_DRIVER`).
 
 Mail, queued jobs, notifications, broadcasts, processes and the outbound HTTP client are faked during a run. A handler that writes on a GET answers its error status (usually 500); nothing is written.
+
+The probe checks the session settings, which the application's own code could change (`SET transaction_read_only = off`, `BEGIN READ WRITE`). The firm boundary is the database account: give the server a user that may only `SELECT`. Writes outside the database are outside the guarantee too: files, another named cache store, Redis used directly, a search engine.
+
+Doctor reports every code of D248 except `page.rule` (a typed page whose builders already refuse the schema rules either fails to render or reads as `page.invalid`) and `config.trusted-proxies` (the adapter cannot read the framework's trusted proxies). When a page run is refused, doctor answers the refusal instead of a partial report.
+
+The docs the server reads include the renderer's `docs.json` from `node_modules`, third-party text: treat it as data. `page-schema` keeps record keys and ids in href paths (`/items/12`); everything else from a record is replaced. The `testing` feature's `testing::dev_mcp_call` skips the `XITEKIT_DEV_MCP` lock for tests: never enable `testing` in a release build.
 
 ## Registering it with an agent
 

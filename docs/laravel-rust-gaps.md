@@ -597,8 +597,9 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 - **Evidence.** `laravel-rust-0.4` `kernel.rs` (`Context::new` per request, `transaction: None`).
 - **Here.** Worked around (XIT-565, RS-157): the page tools run only while every connection the
   application names is read-only for the process (Postgres `transaction_read_only`, MySQL
-  `@@session.transaction_read_only`, MariaDB `@@session.tx_read_only`, SQLite `?mode=ro`),
-  checked before every call; the cache and session stores must be in memory or cookie, and
+  `@@session.transaction_read_only`, MariaDB `@@session.tx_read_only`, both only when every
+  pooled session starts read-only, SQLite `?mode=ro`), checked before every call, and no
+  connection has a separate writer; the cache and session stores must be in memory or cookie, and
   mail, queue, notifications, broadcasts, processes and the HTTP client are faked. The spec
   allows this form (D248 item 4). Tests: `examples/demo/src/tests_dev_mcp.rs`.
 - **Upstream request** (for laravel-rust, not filed). A testing request that runs in the

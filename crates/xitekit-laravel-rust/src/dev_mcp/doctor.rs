@@ -131,7 +131,7 @@ pub(crate) async fn report(
     route: Option<&str>,
     user: Option<&str>,
     actor: Option<Value>,
-) -> Value {
+) -> Result<Value, String> {
     let mut out = Vec::new();
     match renderer(application) {
         None => out.push(Finding {
@@ -156,8 +156,11 @@ pub(crate) async fn report(
         Some(_) => {}
     }
     config_findings(&mut out);
+    let listed = pages(app, application);
+    if route.is_some_and(|route| !listed.iter().any(|page| page.route == route)) {
+        return Err("No listed page has this route.".to_owned());
+    }
     if let Some(user) = user {
-        let listed = pages(app, application);
         for page in listed
             .iter()
             .filter(|page| route.is_none_or(|route| page.route == route))
@@ -166,8 +169,9 @@ pub(crate) async fn report(
                 continue;
             }
             match run::run(app, application, &page.route, user).await {
-                Err(Refused::UnknownUser | Refused::Stores | Refused::Writable(_)) => break,
-                Err(_) => {}
+                // A refusal stops the page checks; the agent must not read the rest as clean.
+                Err(Refused::TooLarge) => {}
+                Err(refused) => return Err(super::server::refusal(refused)),
                 Ok(ran) if ran.status >= 500 => out.push(Finding {
                     code: "page.failed",
                     severity: "error",
@@ -205,5 +209,5 @@ pub(crate) async fn report(
         .take(1000)
         .map(|finding| finding.json(actor.as_ref()))
         .collect();
-    json!({ "findings": findings })
+    Ok(json!({ "findings": findings }))
 }
