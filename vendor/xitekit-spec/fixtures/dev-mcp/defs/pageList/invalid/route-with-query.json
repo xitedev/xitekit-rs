@@ -1,0 +1,9 @@
+{
+  "pages": [
+    {
+      "kind": "table",
+      "name": "items.index",
+      "route": "/items?search=acme"
+    }
+  ]
+}

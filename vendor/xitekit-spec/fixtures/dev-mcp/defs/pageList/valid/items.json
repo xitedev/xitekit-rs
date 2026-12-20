@@ -1,0 +1,20 @@
+{
+  "pages": [
+    {
+      "ability": "items.view",
+      "kind": "table",
+      "menu": [
+        "Catalog",
+        "Items"
+      ],
+      "name": "items.index",
+      "route": "/items"
+    },
+    {
+      "ability": null,
+      "kind": "detail",
+      "name": "items.show",
+      "route": "/items/{item}"
+    }
+  ]
+}

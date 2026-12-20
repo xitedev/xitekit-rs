@@ -96,6 +96,8 @@ impl std::error::Error for UnresolvedPermission {}
 pub(crate) struct Gate {
     hidden: bool,
     required: Vec<String>,
+    /// Every permission declared with `.can(..)`, kept after `authorize` for [`crate::describe`].
+    declared: Vec<String>,
     /// A `.can(..)` or `visible_if(..)` was declared, so some actor may not see the entry (also
     /// set on a stack whose children are all hidden, which are gated themselves).
     conditional: bool,
@@ -116,7 +118,9 @@ impl Gate {
     }
 
     pub(crate) fn require(&mut self, permission: impl Into<String>) {
-        self.required.push(permission.into());
+        let permission = permission.into();
+        self.declared.push(permission.clone());
+        self.required.push(permission);
         self.conditional = true;
     }
 
@@ -144,6 +148,11 @@ impl Gate {
 
     pub(crate) fn is_visible(&self) -> bool {
         matches!(self.check(), Ok(true))
+    }
+
+    /// The first permission the declaration checks, resolved or not.
+    pub(crate) fn ability(&self) -> Option<&str> {
+        self.declared.first().map(String::as_str)
     }
 }
 

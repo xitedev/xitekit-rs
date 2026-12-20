@@ -42,3 +42,8 @@ What the crates leave to the application, and the rules the types leave to the s
   counted then inserted, so saves at the same instant may pass it; a racing default leaves
   two stored defaults until the next default write, and reads report only the newest.
 
+- The development MCP server (D248, [`guide/coding-agents.md`](guide/coding-agents.md)) cannot
+  run a page in a rolled-back transaction (gap 24): its page tools need read-only database
+  connections. Doctor has no `config.trusted-proxies` finding (the adapter cannot read the
+  framework's trusted proxies) and no `page.rule` (typed pages refuse rule breaks when built).
+  Split writer/reader connections are refused. On MySQL the demo's end-to-end tests are skipped.

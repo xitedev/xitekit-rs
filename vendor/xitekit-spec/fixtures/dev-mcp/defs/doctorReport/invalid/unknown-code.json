@@ -1,0 +1,10 @@
+{
+  "findings": [
+    {
+      "code": "leak.app-key",
+      "fix": "y",
+      "message": "x",
+      "severity": "error"
+    }
+  ]
+}

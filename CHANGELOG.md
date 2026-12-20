@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+Conforms to xitekit-spec 1.8.0 (D248). Additive.
+
+- Repin xitekit-spec 1.8.0 (XIT-565); `xitekit_core::SPEC_VERSION` is `1.8.0`. The vendored spec now includes its `docs/` (`scripts/spec-lib.sh`), which the docs index is built from.
+- Feature (XIT-565, D248): the development MCP server for coding agents, feature `dev-mcp` (never in `default`): `dev_mcp::register` adds the console command `xitekit:mcp` (rmcp over stdio, no route); tools `search-docs`, `read-doc`, `list-pages`, `describe-page`, `page-schema`, `doctor` from the spec's tool list. Locks: `XITEKIT_DEV_MCP=true` in the process environment and `APP_ENV` `local` or `testing`, read on every call. Applications implement `DevMcpApp` (`pages` with `DevPage::of`, `act_as`) and register it with `instance_as::<dyn DevMcpApp>`. Page runs are in-process GETs as the user with mail, queue, notifications, broadcasts, processes and the HTTP client faked, only on read-only connections and in-process cache and session stores (laravel-rust 0.4 starts requests outside the caller's transaction; D248 item 4 allows read-only). `page-schema` is `devSchema` of the payload and `props.xk` (`dev_mcp::redact_payload`); `render` records the page's elements during a run.
+- Feature (XIT-565): `xitekit_core::describe(&PageSchema) -> Vec<Element>`: every declared column (stack children included), field (nested children included), filter, command, widget (embedded tables included), detail section, item and block, export and views store, with the first ability its `.can(..)` declared and whether the actor receives it; flags only for received elements. `Gate` keeps the declared abilities after `authorize`.
+- Docs: `docs/guide/coding-agents.md`. Data under `crates/xitekit-laravel-rust/src/dev_mcp/data/` (tool list with resolved output schemas, redaction table, docs indexes of the spec and this repository) is golden: `XK_BLESS_DEV_MCP=1 cargo test -p xitekit-laravel-rust --features dev-mcp --test dev_mcp` after a repin or a docs change.
+- Testing (XIT-565): `testing::dev_mcp_call`; the spec's `devSchema`, `devDocsPage` and `devDocsSearch` vectors; the demo's locks, per-user description, payload equality, write refusal and marker tests (SQLite and PostgreSQL).
+
+### Behaviour to adopt
+
+- Applications that want the server: enable `dev-mcp`, implement `DevMcpApp`, register it and the command, and give the agent's server entry `XITEKIT_DEV_MCP=true`, `APP_ENV=local`, a read-only `DATABASE_URL`, `CACHE_STORE=memory` and `SESSION_DRIVER=cookie` (`docs/guide/coding-agents.md`).
+
 ## [1.7.1] - 2026-12-19
 
 Conforms to xitekit-spec 1.7.0 (pinned at 9018021, D245–D247). Additive.

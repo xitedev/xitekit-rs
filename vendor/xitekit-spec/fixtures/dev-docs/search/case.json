@@ -1,0 +1,502 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.1"
+  ],
+  "description": "D248 item 3: ranking and excerpts of search-docs.",
+  "id": "dev-docs/search",
+  "kind": "devDocsSearch",
+  "title": "search-docs ranks headings first and needs every token",
+  "vectors": [
+    {
+      "expected": [
+        {
+          "excerpt": "TableExport with its own ability.",
+          "heading": "Export",
+          "page": "backend/guide/tables",
+          "section": 1,
+          "title": "Tables"
+        },
+        {
+          "excerpt": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long tex…",
+          "heading": "D245",
+          "page": "spec/decisions",
+          "section": 1,
+          "title": "Decisions"
+        }
+      ],
+      "input": {
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "export"
+      },
+      "note": "a match in a heading ranks above a match in text only"
+    },
+    {
+      "expected": [],
+      "input": {
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "export views"
+      },
+      "note": "every token must match"
+    },
+    {
+      "expected": [
+        {
+          "excerpt": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long tex…",
+          "heading": "D245",
+          "page": "spec/decisions",
+          "section": 1,
+          "title": "Decisions"
+        }
+      ],
+      "input": {
+        "area": "spec",
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "export"
+      },
+      "note": "area spec searches only the spec"
+    },
+    {
+      "expected": [
+        {
+          "excerpt": "TableExport with its own ability.",
+          "heading": "Export",
+          "page": "backend/guide/tables",
+          "section": 1,
+          "title": "Tables"
+        }
+      ],
+      "input": {
+        "area": "backend/guide",
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "ability"
+      },
+      "note": "area as a page prefix"
+    },
+    {
+      "expected": [
+        {
+          "excerpt": "Пошук не залежить від регістру: Експорт.",
+          "heading": "Пошук",
+          "page": "backend/guide/tables",
+          "section": 2,
+          "title": "Tables"
+        }
+      ],
+      "input": {
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "ЕКСПОРТ"
+      },
+      "note": "case folding covers Cyrillic"
+    },
+    {
+      "expected": [],
+      "input": {
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "--"
+      },
+      "note": "a query without letters or digits finds nothing"
+    },
+    {
+      "expected": [
+        {
+          "excerpt": "… text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends.",
+          "heading": "D245",
+          "page": "spec/decisions",
+          "section": 1,
+          "title": "Decisions"
+        }
+      ],
+      "input": {
+        "indexes": [
+          {
+            "pages": [
+              {
+                "page": "spec/decisions",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Decisions",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D245",
+                    "text": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "D246",
+                    "text": "Saved views are personal."
+                  }
+                ],
+                "title": "Decisions"
+              }
+            ],
+            "source": "spec",
+            "version": "1.8.0"
+          },
+          {
+            "pages": [
+              {
+                "page": "backend/guide/tables",
+                "sections": [
+                  {
+                    "depth": 1,
+                    "heading": "Tables",
+                    "text": ""
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Export",
+                    "text": "TableExport with its own ability."
+                  },
+                  {
+                    "depth": 2,
+                    "heading": "Пошук",
+                    "text": "Пошук не залежить від регістру: Експорт."
+                  }
+                ],
+                "title": "Tables"
+              }
+            ],
+            "source": "backend",
+            "version": "1.7.1"
+          }
+        ],
+        "query": "ends"
+      },
+      "note": "a long section's excerpt is cut with ellipses"
+    }
+  ]
+}

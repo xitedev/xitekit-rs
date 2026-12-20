@@ -1,0 +1,84 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.1"
+  ],
+  "description": "D248 item 3: how one Markdown file becomes one page of the docs index.",
+  "id": "dev-docs/page",
+  "kind": "devDocsPage",
+  "title": "Docs pages split at headings of depth 1 to 3",
+  "vectors": [
+    {
+      "expected": {
+        "page": "guide/tables",
+        "sections": [
+          {
+            "depth": 1,
+            "heading": "Tables",
+            "text": "A table lists records."
+          },
+          {
+            "depth": 2,
+            "heading": "Export",
+            "text": "A table exports with its own ability."
+          },
+          {
+            "depth": 3,
+            "heading": "Formats",
+            "text": "CSV and XLSX."
+          }
+        ],
+        "title": "Tables"
+      },
+      "input": {
+        "fallbackTitle": "tables",
+        "markdown": "# Tables\n\nA table lists records.\n\n## Export\n\nA table exports with its own ability.\n\n### Formats\n\nCSV and XLSX.\n",
+        "page": "guide/tables"
+      },
+      "note": "a title, an introduction and nested sections"
+    },
+    {
+      "expected": {
+        "page": "guide/x",
+        "sections": [
+          {
+            "depth": 1,
+            "heading": "x",
+            "text": "Intro text.\n\n```md\n# not a heading\n```"
+          },
+          {
+            "depth": 2,
+            "heading": "Real",
+            "text": "Body."
+          }
+        ],
+        "title": "x"
+      },
+      "input": {
+        "fallbackTitle": "x",
+        "markdown": "Intro text.\n\n```md\n# not a heading\n```\n\n## Real ##\n\nBody.\n",
+        "page": "guide/x"
+      },
+      "note": "text before the first heading belongs to the fallback title; a heading inside fenced code is text"
+    },
+    {
+      "expected": {
+        "page": "guide/plain",
+        "sections": [
+          {
+            "depth": 1,
+            "heading": "plain",
+            "text": "Only text."
+          }
+        ],
+        "title": "plain"
+      },
+      "input": {
+        "fallbackTitle": "plain",
+        "markdown": "Only text.\n",
+        "page": "guide/plain"
+      },
+      "note": "a page without headings"
+    }
+  ]
+}

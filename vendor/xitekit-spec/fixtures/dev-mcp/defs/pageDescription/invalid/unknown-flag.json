@@ -1,0 +1,17 @@
+{
+  "actor": 12,
+  "elements": [
+    {
+      "ability": null,
+      "flags": [
+        "value"
+      ],
+      "kind": "column",
+      "name": "name",
+      "path": "columns.name",
+      "seen": true
+    }
+  ],
+  "route": "/items",
+  "status": 200
+}

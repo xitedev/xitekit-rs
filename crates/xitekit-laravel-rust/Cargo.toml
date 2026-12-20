@@ -53,6 +53,8 @@ rmcp = { version = "=3.13.0", default-features = false, features = ["server", "t
 tokio = { version = "1", features = ["macros", "sync", "net", "time"], optional = true }
 http = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
+# NFKC folding of `search-docs` queries (feature `dev-mcp`, D248; already in the tree through url).
+unicode-normalization = { version = "0.1", optional = true }
 # `headersLike` of the case runner (D133, feature `testing`; already in the tree).
 regex = { version = "1", optional = true }
 # Deflated entries of an XLSX export the case runner reads (D245, feature `testing`; already in the tree).
@@ -68,6 +70,10 @@ search-engine = ["laravel-rust/search"]
 # `mcp`: the MCP server and personal MCP tokens (D241–D243). The application enables a
 # laravel-rust database driver; none is chosen here.
 mcp = ["dep:xitekit-mcp", "dep:rmcp", "dep:tokio", "dep:http", "dep:http-body-util", "laravel-rust/database"]
+# `dev-mcp`: the development MCP server for coding agents over stdio (D248), console command
+# `xitekit:mcp`. Never in `default`; it also needs XITEKIT_DEV_MCP=true and APP_ENV local or
+# testing at run time. Same database driver note.
+dev-mcp = ["dep:rmcp", "rmcp/transport-io", "dep:tokio", "tokio/io-std", "dep:unicode-normalization", "laravel-rust/database"]
 # `views`: the saved views store and endpoints (D246). The application enables a laravel-rust
 # database driver; none is chosen here.
 table-views = ["laravel-rust/database"]
@@ -96,6 +102,10 @@ tokio = { version = "1", features = ["macros"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "dev_mcp"
+required-features = ["dev-mcp"]
 
 [[test]]
 name = "model_options"

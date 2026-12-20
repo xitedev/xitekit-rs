@@ -312,6 +312,8 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "shared-props/invalid/head-robots-index-on-app.json",
     "shared-props/invalid/head-robots-index-on-auth.json",
     "shared-props/invalid/head-robots-index-without-layout.json",
+    // D248: tool names unique within a dev MCP server.
+    "dev-mcp/invalid/duplicate-tool.json",
 ];
 
 #[test]

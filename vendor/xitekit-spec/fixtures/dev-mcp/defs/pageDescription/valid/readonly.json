@@ -1,0 +1,40 @@
+{
+  "actor": 12,
+  "elements": [
+    {
+      "ability": null,
+      "kind": "column",
+      "name": "name",
+      "path": "columns.name",
+      "seen": true
+    },
+    {
+      "ability": "items.internal.view",
+      "kind": "column",
+      "name": "internal_code",
+      "path": "columns.internal_code",
+      "seen": false
+    },
+    {
+      "ability": null,
+      "flags": [
+        "masked",
+        "sensitive"
+      ],
+      "kind": "column",
+      "name": "phone",
+      "path": "columns.phone",
+      "seen": true
+    },
+    {
+      "ability": "items.publish",
+      "kind": "command",
+      "name": "publish",
+      "path": "buttons.row.publish",
+      "seen": false
+    }
+  ],
+  "kind": "table",
+  "route": "/items",
+  "status": 200
+}

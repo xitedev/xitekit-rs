@@ -5733,6 +5733,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "url",
  "xitekit-core",
  "xitekit-mcp",
