@@ -1,0 +1,18 @@
+{
+  "findings": [
+    {
+      "code": "spec.version-mismatch",
+      "element": null,
+      "fix": "Update @xitedev/xitekit to a release for spec 1.8.",
+      "message": "The backend speaks spec 1.8.0 and the renderer 1.7.0.",
+      "route": null,
+      "severity": "error"
+    },
+    {
+      "code": "config.session-cookie",
+      "fix": "Set SESSION_ENCRYPT=true.",
+      "message": "SESSION_ENCRYPT is off.",
+      "severity": "warning"
+    }
+  ]
+}

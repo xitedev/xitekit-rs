@@ -91,6 +91,8 @@ mod activity;
 mod answer;
 mod button;
 mod cursor;
+#[cfg(feature = "dev-mcp")]
+pub mod dev_mcp;
 mod document_head;
 mod error_page;
 mod export;
@@ -274,6 +276,8 @@ pub const SHARED_PROP: &str = "xk";
 /// yourself: it replaces the middleware's.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
+    #[cfg(feature = "dev-mcp")]
+    dev_mcp::capture(&page.schema);
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
     let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
     // A head that fails to serialize is dropped here only because `Page::problem` checks it

@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK_PATH="$ROOT/spec.lock"
 VENDOR_DIR="$ROOT/vendor/xitekit-spec"
 # Paths copied from the spec. A directory takes every file below it.
-VENDOR_PATHS=(SPEC_VERSION schema fixtures)
+VENDOR_PATHS=(SPEC_VERSION schema fixtures docs)
 
 # lock_field NAME -> value of a top-level string field in spec.lock
 lock_field() {

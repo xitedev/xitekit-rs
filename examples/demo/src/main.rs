@@ -9,6 +9,7 @@
 //! ```
 
 mod catalog;
+mod dev_mcp;
 mod mail;
 mod mcp;
 mod pages;
@@ -21,6 +22,8 @@ mod tests;
 mod tests_access;
 #[cfg(test)]
 mod tests_cases;
+#[cfg(test)]
+mod tests_dev_mcp;
 #[cfg(test)]
 mod tests_mcp;
 #[cfg(test)]
@@ -504,6 +507,9 @@ fn web(route: &mut Router, phone_only: bool) {
         route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get(pages::PRICE_TREND_URL, pages::price_trend);
         route.get("/dashboard", pages::dashboard);
+        // A GET that writes, for the rollback test of the development MCP server (D248).
+        #[cfg(test)]
+        route.get("/_xk/dev-mcp-probe", crate::tests_dev_mcp::probe);
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get(pages::NEW_ITEM_PAGE, pages::new_item);
         route.get("/admin/items/{id}", pages::show_item);
@@ -609,6 +615,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             });
             app.instance(social::flows());
             app.instance(mcp::server());
+            // D248: the development MCP server's view of the demo (`xitekit:mcp`).
+            app.instance_as::<dyn xitekit_laravel_rust::dev_mcp::DevMcpApp>(std::sync::Arc::new(
+                dev_mcp::DemoDevMcp,
+            ));
             app.instance(match options.two_factor_limits {
                 Some(limits) => flows.limits(limits),
                 None => flows,
@@ -692,7 +702,12 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             });
         })
         .with_migrations(migrations())
-        .with_commands(|commands, _| xitekit_laravel_rust::mcp::console::register(commands))
+        .with_commands(|commands, _| {
+            xitekit_laravel_rust::mcp::console::register(commands);
+            // D248: `xitekit:mcp`, the development server over stdio (locked unless
+            // XITEKIT_DEV_MCP=true and APP_ENV is local or testing).
+            xitekit_laravel_rust::dev_mcp::register(commands);
+        })
         // The MCP authorization server's housekeeping (expired tokens, codes, requests).
         .with_schedule(|schedule, _| {
             schedule.command("mcp:prune").hourly();

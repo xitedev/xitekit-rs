@@ -466,6 +466,12 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 | OAuth audit (`McpApp::oauth_audit`) | none | `mcp.oauth.authorized`, `.denied`, `.connected`, `.connection_ended` (`code_replay`, `refresh_reuse`, …), `.connection_level`, `.connection_revoked` | application | actor, client id, grant id, level, reason only: never a token, code, `state` or redirect URI; written after the change commits (a level event only when the level changed); a failing hook is logged and the change stands; `connection_ended` reasons `code_replay`, `refresh_reuse`, `refresh_foreign_client` (logged against the grant's own client), `client_revoked`; grants ended by `tokens::revoke_all` or a cap of `none` are not audited here (the application audits their cause) |
 | Redirect-host restriction (`McpApp::redirect_hosts`) | none | none | application | when the application lists hosts, an `https` redirect elsewhere is the `400` page at authorization and at the consent page, and the decision (approve or deny) answers `409` without a redirect; loopback redirects stay allowed; entries are lowercase ASCII hosts without port; grants issued before a narrowing keep working until they end or are revoked |
 
+#### Development MCP server (D248, XIT-565)
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `xitekit:mcp` (console, stdio) | MCP tool calls: `route`, `as`, `query`, `path` | page names, element lists, the redacted page payload, docs text, doctor findings | the application's `DevMcpApp` (`pages`, `act_as`, `connections`) | off unless built with the `dev-mcp` feature, `XITEKIT_DEV_MCP=true` and `APP_ENV` exactly `local` or `testing` (else the fixed closed text, exit 1; checked again on every call); stdio only, no route; unknown arguments refused, text lengths capped, answers capped at 1 MiB; `route` a `localHref` without dot segments, under `/_xk/` or a listed page; `describe-page`, `page-schema` and doctor runs only while every connection is read-only (checked before each call, gap 24), cache and session in memory or cookie, mail, queue, notifications, broadcasts, processes and the HTTP client faked; the handler runs as the `as` actor through the application's own middleware, so access checks are the real ones; `page-schema` keeps only the `keys.json` allowlist (D248 `devSchema`), so no record value, label text or href query reaches the agent; doctor names settings, never their values |
+
 #### Other
 
 | Entry point | Client input | Data returned | Scope owner | Guard |

@@ -1,0 +1,688 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.8.0/schema/dev-mcp.schema.json",
+  "title": "DevMcpServer",
+  "description": "D248: the development MCP server for coding agents. The root is the server's tool list (`fixtures/dev-mcp/valid/xitekit.json`): its `instructions`, the `closed` text it answers outside `local` and `testing`, and each tool with its input schema and the `$defs` entry its structured output follows. The server is never part of a production surface: stdio only, off unless the application turns it on, read-only, and it never answers with a record value, a secret or a token (`#/$defs/redaction`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instructions",
+    "closed",
+    "tools"
+  ],
+  "properties": {
+    "instructions": {
+      "description": "The MCP `instructions` the server sends at initialize, word for word.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "closed": {
+      "description": "The text of the error every call answers, and of the server's instructions, when the application's environment is neither `local` nor `testing` or the server is not turned on. `tools/list` is then empty.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/tool"
+      }
+    }
+  },
+  "$defs": {
+    "tool": {
+      "title": "DevMcpTool",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "description",
+        "inputSchema",
+        "output",
+        "annotations"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z-]*[a-z]$",
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "inputSchema": {
+          "description": "The MCP `inputSchema`, sent as written: a closed JSON Schema 2020-12 object.",
+          "type": "object",
+          "required": [
+            "type",
+            "properties",
+            "additionalProperties"
+          ],
+          "properties": {
+            "type": {
+              "const": "object"
+            },
+            "additionalProperties": {
+              "const": false
+            }
+          }
+        },
+        "output": {
+          "description": "The `$defs` entry of this schema that the tool's `structuredContent` follows; a server sends that definition, with its references resolved, as the tool's `outputSchema`.",
+          "enum": [
+            "searchDocsResult",
+            "readDocResult",
+            "pageList",
+            "pageDescription",
+            "pageSchemaResult",
+            "doctorReport"
+          ]
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "readOnlyHint",
+            "destructiveHint",
+            "idempotentHint",
+            "openWorldHint"
+          ],
+          "properties": {
+            "readOnlyHint": {
+              "const": true
+            },
+            "destructiveHint": {
+              "const": false
+            },
+            "idempotentHint": {
+              "const": true
+            },
+            "openWorldHint": {
+              "const": false
+            }
+          }
+        }
+      }
+    },
+    "redaction": {
+      "title": "DevSchemaRedaction",
+      "description": "D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `\"[redacted:<type>]\"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A member named in `flags` keeps only a boolean; any other value there is replaced. A string under a name in `hrefs` keeps the path of a local href, and its query or fragment becomes `?[redacted]` or `#[redacted]`; a string there that is not a local path is replaced whole. On every form and detail page the root members named in `recordRoot` are replaced, except `title` on a form without a `model`. `keep` and `data` together are every property name the wire schemas of this version declare (every schema but `case*` and `dev-mcp`), and they share none (`check:vectors`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keep",
+        "data",
+        "hrefs",
+        "flags",
+        "recordRoot"
+      ],
+      "properties": {
+        "keep": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "data": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "hrefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "flags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "recordRoot": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "searchDocsResult": {
+      "title": "DevSearchDocsResult",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "matches"
+      ],
+      "properties": {
+        "matches": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "page": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "section": {
+                "description": "The section's index in its page, for `read-doc`.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "excerpt": {
+                "type": "string",
+                "maxLength": 400
+              }
+            },
+            "required": [
+              "page",
+              "title",
+              "heading",
+              "section",
+              "excerpt"
+            ]
+          }
+        }
+      }
+    },
+    "readDocResult": {
+      "title": "DevReadDocResult",
+      "description": "The Markdown asked for, or, when it is longer than 200000 code points, its outline: each section's index, heading and depth, to read one at a time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "title"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "markdown"
+          ]
+        },
+        {
+          "required": [
+            "outline"
+          ]
+        }
+      ],
+      "properties": {
+        "page": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "markdown": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "outline": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "section",
+              "heading",
+              "depth"
+            ],
+            "properties": {
+              "section": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    "pageList": {
+      "title": "DevPageList",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "properties": {
+        "pages": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "route",
+              "kind",
+              "name"
+            ],
+            "properties": {
+              "route": {
+                "description": "The route template, its parameters in braces: `/items/{item}`.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "pattern": "^/[^?#\\s\\\\]*$"
+              },
+              "kind": {
+                "enum": [
+                  "table",
+                  "form",
+                  "detail",
+                  "dashboard",
+                  "auth",
+                  "custom"
+                ]
+              },
+              "name": {
+                "description": "The route's name, or its path when it has none.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "menu": {
+                "description": "The menu entry that opens the page, if any: its title and the titles of its groups, outermost first.",
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "ability": {
+                "description": "The ability the page declares for opening it, if it declares one.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    "pageDescription": {
+      "title": "DevPageDescription",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "actor",
+        "status",
+        "elements"
+      ],
+      "properties": {
+        "route": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "actor": {
+          "description": "The `as` user key the call named, echoed back.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
+          ]
+        },
+        "status": {
+          "description": "The HTTP status the actor's request answered. Only a `200` lists elements.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "kind": {
+          "enum": [
+            "table",
+            "form",
+            "detail",
+            "dashboard",
+            "auth",
+            "custom"
+          ]
+        },
+        "elements": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "path",
+              "name",
+              "ability",
+              "seen"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "field",
+                  "column",
+                  "filter",
+                  "command",
+                  "widget",
+                  "section",
+                  "block",
+                  "tab",
+                  "export",
+                  "views"
+                ]
+              },
+              "path": {
+                "description": "Where the element is declared, as a dotted path of ids and names: `columns.price`, `buttons.row.publish`, `sections.costs.items.cost`.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ability": {
+                "description": "The ability the element's declaration checks, or `null` when it checks none.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "seen": {
+                "description": "Whether the actor receives the element. A declaration the actor does not receive is listed by path, name and ability only.",
+                "type": "boolean"
+              },
+              "flags": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "secret",
+                    "masked",
+                    "sensitive",
+                    "revealable",
+                    "readonly",
+                    "hidden",
+                    "required"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "pageSchemaResult": {
+      "title": "DevPageSchemaResult",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "actor",
+        "status"
+      ],
+      "properties": {
+        "route": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "actor": {
+          "description": "The `as` user key the call named, echoed back.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
+          ]
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "component": {
+          "description": "The Inertia component of a page answer.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "schema": {
+          "description": "The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload of kind `table`, `form`, `dashboard` or `detail`) after `#/$defs/redaction`, sent only when the answer validated against its wire schema.",
+          "type": "object"
+        },
+        "shared": {
+          "description": "An Inertia page's `props.xk` after `#/$defs/redaction`.",
+          "type": "object"
+        }
+      }
+    },
+    "doctorReport": {
+      "title": "DevDoctorReport",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findings"
+      ],
+      "properties": {
+        "findings": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "severity",
+              "message",
+              "fix"
+            ],
+            "properties": {
+              "code": {
+                "description": "D248 item 7: a stable code.",
+                "enum": [
+                  "spec.version-mismatch",
+                  "renderer.missing",
+                  "page.invalid",
+                  "page.rule",
+                  "page.failed",
+                  "command.no-ability",
+                  "export.open-to-viewers",
+                  "config.session-cookie",
+                  "config.csp",
+                  "config.trusted-proxies"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "error",
+                  "warning"
+                ]
+              },
+              "route": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2048
+              },
+              "element": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              },
+              "message": {
+                "description": "The backend's fixed text for the code, with only the route, the element and setting names put in: never an exception message, SQL, a stack trace or a value.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "actor": {
+                "description": "The `as` user key the call named, echoed back.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "$ref": "common.schema.json#/$defs/safeInteger"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "docsIndex": {
+      "title": "DevDocsIndex",
+      "description": "D248 item 3: the docs a server searches, built from the Markdown of the installed versions when the package is built.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "version",
+        "pages"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "spec",
+            "backend",
+            "renderer"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "title",
+              "sections"
+            ],
+            "properties": {
+              "page": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "sections": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "heading",
+                    "depth",
+                    "text"
+                  ],
+                  "properties": {
+                    "heading": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "depth": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 200000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

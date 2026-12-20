@@ -33,6 +33,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
 | 22 | laravel-rust 0.3 and 0.4 answer a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
 | 23 | On MySQL, laravel-rust 0.3 and 0.4 `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
+| 24 | laravel-rust 0.4 starts every request in a new context, outside the caller's transaction | The dev MCP page tools run only on read-only connections, checked on every call (D248) |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -585,6 +586,23 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 - **Here.** The demo's form save (`examples/demo/src/tests_access/form.rs`) calls a 0 a conflict
   only when the row is no longer at the lock, inside the same transaction. Applications with a
   lock-checked write on MySQL need the same check. The adapter itself uses no update counts.
+
+## 24. A request does not join the caller's transaction (laravel-rust 0.4)
+
+- **What.** D248 item 4 runs a page's GET handler for `describe-page` and `page-schema` so that
+  it writes nothing. The natural way is an in-process request inside a transaction that is
+  rolled back. laravel-rust 0.4 builds a new `Context` for every request, with no transaction,
+  so the handler's queries take another pool connection: on SQLite they wait on the caller's
+  write lock ("database is locked"), and on Postgres or MySQL they would commit.
+- **Evidence.** `laravel-rust-0.4` `kernel.rs` (`Context::new` per request, `transaction: None`).
+- **Here.** Worked around (XIT-565, RS-157): the page tools run only while every connection the
+  application names is read-only for the process (Postgres `transaction_read_only`, MySQL
+  `@@session.transaction_read_only`, MariaDB `@@session.tx_read_only`, SQLite `?mode=ro`),
+  checked before every call; the cache and session stores must be in memory or cookie, and
+  mail, queue, notifications, broadcasts, processes and the HTTP client are faked. The spec
+  allows this form (D248 item 4). Tests: `examples/demo/src/tests_dev_mcp.rs`.
+- **Upstream request** (for laravel-rust, not filed). A testing request that runs in the
+  caller's context and transaction.
 
 ## Behaviour this repository relies on
 

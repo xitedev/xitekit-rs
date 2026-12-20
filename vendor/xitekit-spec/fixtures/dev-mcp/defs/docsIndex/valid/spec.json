@@ -1,0 +1,17 @@
+{
+  "pages": [
+    {
+      "page": "spec/overview",
+      "sections": [
+        {
+          "depth": 1,
+          "heading": "Overview",
+          "text": "xitekit is a toolkit for server-driven admin UIs."
+        }
+      ],
+      "title": "Overview"
+    }
+  ],
+  "source": "spec",
+  "version": "1.8.0"
+}

@@ -52,6 +52,7 @@ mod column;
 mod command;
 mod common;
 mod dashboard;
+mod describe;
 mod detail;
 mod detail_block;
 mod envelope;
@@ -134,6 +135,7 @@ pub use dashboard::{
     StatWidget, StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget,
     WidgetKind, is_widget_url,
 };
+pub use describe::{Element, ElementFlag, ElementKind, describe};
 pub use detail::{
     Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail, MAX_META_ITEMS,
 };
@@ -282,4 +284,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "1.7.0";
+pub const SPEC_VERSION: &str = "1.8.0";

@@ -1,0 +1,21 @@
+{
+  "actor": 12,
+  "route": "/_xk/form/items.edit?key=1",
+  "schema": {
+    "$v": 1,
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "type": "text"
+      }
+    ],
+    "id": "items.edit",
+    "kind": "form",
+    "model": "[redacted:object]",
+    "title": "[redacted:string]",
+    "values": "[redacted:object]"
+  },
+  "status": 200
+}

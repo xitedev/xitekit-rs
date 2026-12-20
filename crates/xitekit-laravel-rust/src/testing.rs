@@ -804,6 +804,24 @@ pub async fn assert_tree_source(source: &crate::options::ModelOptions) {
     }
 }
 
+/// One development MCP server call (D248, feature `dev-mcp`) as the stdio server runs it, with
+/// the run-time lock `XITEKIT_DEV_MCP` taken as open, so tests need not change the process
+/// environment. The environment lock still holds: the application's `APP_ENV` must be `local`
+/// or `testing`. Run it inside `Application::scope`. The answer is the tool's
+/// `structuredContent`, or its error text.
+///
+/// # Errors
+///
+/// Returns the tool error's text.
+#[cfg(feature = "dev-mcp")]
+pub async fn dev_mcp_call(
+    application: &laravel::Application,
+    tool: &str,
+    arguments: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    crate::dev_mcp::call_unlocked(application, tool, arguments).await
+}
+
 /// A signed media signer that honours `minutes` past the 15-minute clamp, for a conformance
 /// suite's negative control only (D171: a URL configured to live 20 minutes must still be
 /// refused after 15). Never in an application.
