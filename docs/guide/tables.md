@@ -144,6 +144,44 @@ sort: in `sort.allowed`, or a key the application sorts by that is not a hidden 
 column's key. Any other pin (a masked column, a column the actor cannot see, not a sort
 expression) is an `InvalidSort`, a `500` from the adapter, so nothing is sorted by it.
 
+## Typed column references (XIT-570)
+
+Every constructor and method that takes a column, field, filter or sort-key name takes a
+`ColumnRef`: a string as before, or, with the adapter feature `typed` (on in the facade's
+`laravel-rust` feature), a laravel-rust model column. Renaming or removing the model field
+then breaks the build instead of the page. The wire name is the database column's name, so
+the payload is the same as with the string.
+
+```rust
+use xitekit_core::{Cell, Column, Row, Table};
+
+#[model]
+pub struct Product { pub id: i64, pub name: String, pub price: Decimal }
+
+let table = Table::new("products")
+    .column(Column::text(Product::name).sortable_by(Product::id).title("Name"));
+let row = Row::new(1).cell(Product::name, Cell::new("Bolt"));
+```
+
+`xitekit_laravel_rust::typed` also checks the field's type and returns the same core builders,
+with every check, gate and mask unchanged:
+
+| Constructor | Field types |
+|---|---|
+| `typed::Column::money`, `typed::Field::money` | `laravel::numeric::Decimal`, `xitekit_core::Decimal`, `Money` |
+| `typed::Column::number` / `percent`, `typed::Field::number`, `typed::Filter::number` / `number_range` | integers, floats, decimals |
+| `typed::Column::boolean`, `typed::Field::boolean` / `checkbox`, `typed::Filter::boolean` | `bool` |
+| `typed::Column::date`, `typed::Field::date` | `civil::Date` |
+| `typed::Column::datetime` | `Timestamp`, `ZonedDateTime`, `civil::DateTime` |
+| `typed::Column::time`, `typed::Field::time` | `civil::Time` |
+| `typed::Filter::date` / `date_range` | a date or any date-and-time type |
+| `text`, `badge`, `link`, `textarea`, `email` | any |
+
+Each accepts `Option<..>` of its types. `typed::Column::money(Product::name)` over a `String`
+does not compile and names the field types money takes. A wire name that differs from the
+column (`updatedAt`) or a dotted relation path (`brand.title`) stays a string; for a plain
+string where a `&'static str` is needed, `Product::name.name()` gives it.
+
 ## Column types
 
 Besides `text`, `badge`, `link`, `actions`, `checkbox` and `drag_handle`: `Column::relation`

@@ -5,6 +5,7 @@
 //! `markdown`, `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`) are
 //! deferred: deserializing them fails instead of dropping keys.
 
+use crate::ColumnRef;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -975,10 +976,10 @@ impl<'de> Deserialize<'de> for Field {
 
 impl Field {
     /// A field of `field_type` named `name`.
-    pub fn new(field_type: FieldType, name: impl Into<String>) -> Self {
+    pub fn new(field_type: FieldType, name: impl ColumnRef) -> Self {
         Self {
             field_type,
-            name: name.into(),
+            name: name.into_column_name(),
             label: None,
             help: None,
             placeholder: None,
@@ -1068,24 +1069,24 @@ impl Field {
     }
 
     /// `text` field without an `inputType`.
-    pub fn text(name: impl Into<String>) -> Self {
+    pub fn text(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Text, name)
     }
 
     /// `text` field with `inputType`.
-    pub fn input(input_type: InputType, name: impl Into<String>) -> Self {
+    pub fn input(input_type: InputType, name: impl ColumnRef) -> Self {
         Self::text(name).input_type(input_type)
     }
 
     /// `text` field with `inputType: email`.
-    pub fn email(name: impl Into<String>) -> Self {
+    pub fn email(name: impl ColumnRef) -> Self {
         Self::input(InputType::Email, name)
     }
 
     /// `text` field with `inputType: password` and `trim: false` (passwords are never trimmed).
     /// Named `current_password`, it also sends `autocomplete: "current-password"`, which that
     /// input must (D51, D112 item 4).
-    pub fn password(name: impl Into<String>) -> Self {
+    pub fn password(name: impl ColumnRef) -> Self {
         let field = Self::input(InputType::Password, name).trim(false);
         if field.name == "current_password" {
             field.autocomplete("current-password")
@@ -1095,48 +1096,45 @@ impl Field {
     }
 
     /// `text` field with `inputType: hidden`.
-    pub fn hidden(name: impl Into<String>) -> Self {
+    pub fn hidden(name: impl ColumnRef) -> Self {
         Self::input(InputType::Hidden, name)
     }
 
     /// `text` field with `inputType: number`.
-    pub fn number(name: impl Into<String>) -> Self {
+    pub fn number(name: impl ColumnRef) -> Self {
         Self::input(InputType::Number, name)
     }
 
     /// `textarea` field.
-    pub fn textarea(name: impl Into<String>) -> Self {
+    pub fn textarea(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Textarea, name)
     }
 
     /// `boolean` field (switch by default in the renderer).
-    pub fn boolean(name: impl Into<String>) -> Self {
+    pub fn boolean(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Boolean, name)
     }
 
     /// Single checkbox: `boolean` with `variant: checkbox` (§8.12).
-    pub fn checkbox(name: impl Into<String>) -> Self {
+    pub fn checkbox(name: impl ColumnRef) -> Self {
         Self::boolean(name).variant(BooleanVariant::Checkbox)
     }
 
     /// Checkbox group with options.
     pub fn checkbox_group(
-        name: impl Into<String>,
+        name: impl ColumnRef,
         options: impl IntoIterator<Item = SelectOption>,
     ) -> Self {
         Self::new(FieldType::Checkbox, name).options(options)
     }
 
     /// `select` field with options.
-    pub fn select(
-        name: impl Into<String>,
-        options: impl IntoIterator<Item = SelectOption>,
-    ) -> Self {
+    pub fn select(name: impl ColumnRef, options: impl IntoIterator<Item = SelectOption>) -> Self {
         Self::new(FieldType::Select, name).options(options)
     }
 
     /// `radio` field with options.
-    pub fn radio(name: impl Into<String>, options: impl IntoIterator<Item = SelectOption>) -> Self {
+    pub fn radio(name: impl ColumnRef, options: impl IntoIterator<Item = SelectOption>) -> Self {
         Self::new(FieldType::Radio, name).options(options)
     }
 
@@ -1213,7 +1211,7 @@ impl Field {
     }
 
     /// `async_select` field whose options come from `GET {endpoint}/options/{options}`.
-    pub fn async_select(name: impl Into<String>, options: impl Into<String>) -> Self {
+    pub fn async_select(name: impl ColumnRef, options: impl Into<String>) -> Self {
         let mut field = Self::new(FieldType::AsyncSelect, name);
         field.source = Some(OptionsSource::new(options));
         field
@@ -1221,44 +1219,44 @@ impl Field {
 
     /// `datetime` field holding a date (`YYYY-MM-DD`); [`with_time`](Self::with_time) makes it
     /// hold UTC instants.
-    pub fn date(name: impl Into<String>) -> Self {
+    pub fn date(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Datetime, name)
     }
 
     /// `time` field.
-    pub fn time(name: impl Into<String>) -> Self {
+    pub fn time(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Time, name)
     }
 
     /// `money` field in `currency`.
-    pub fn money(name: impl Into<String>, currency: Currency) -> Self {
+    pub fn money(name: impl ColumnRef, currency: Currency) -> Self {
         let mut field = Self::new(FieldType::Money, name);
         field.currency = Some(currency);
         field
     }
 
     /// `phone` field.
-    pub fn phone(name: impl Into<String>) -> Self {
+    pub fn phone(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Phone, name)
     }
 
     /// `rich_text` field.
-    pub fn rich_text(name: impl Into<String>) -> Self {
+    pub fn rich_text(name: impl ColumnRef) -> Self {
         Self::new(FieldType::RichText, name)
     }
 
     /// `markdown` field.
-    pub fn markdown(name: impl Into<String>) -> Self {
+    pub fn markdown(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Markdown, name)
     }
 
     /// `key_value` field.
-    pub fn key_value(name: impl Into<String>) -> Self {
+    pub fn key_value(name: impl ColumnRef) -> Self {
         Self::new(FieldType::KeyValue, name)
     }
 
     /// `file` field accepting `accept` (MIME types such as `image/*`, or `.csv` extensions).
-    pub fn file<I, S>(name: impl Into<String>, accept: I) -> Self
+    pub fn file<I, S>(name: impl ColumnRef, accept: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
@@ -1270,14 +1268,14 @@ impl Field {
     }
 
     /// `media_gallery` field of the `collection`.
-    pub fn media_gallery(name: impl Into<String>, collection: impl Into<String>) -> Self {
+    pub fn media_gallery(name: impl ColumnRef, collection: impl Into<String>) -> Self {
         let mut field = Self::new(FieldType::MediaGallery, name);
         field.collection = Some(collection.into());
         field
     }
 
     /// `component` field rendering the registered client component `component`.
-    pub fn component(name: impl Into<String>, component: impl Into<String>) -> Self {
+    pub fn component(name: impl ColumnRef, component: impl Into<String>) -> Self {
         let mut field = Self::new(FieldType::Component, name);
         field.component = Some(component.into());
         field
@@ -1312,12 +1310,12 @@ impl Field {
     }
 
     /// `tags` field; any label is accepted unless [`Field::only_suggestions`].
-    pub fn tags(name: impl Into<String>) -> Self {
+    pub fn tags(name: impl ColumnRef) -> Self {
         Self::new(FieldType::Tags, name)
     }
 
     /// `text_list` field.
-    pub fn text_list(name: impl Into<String>) -> Self {
+    pub fn text_list(name: impl ColumnRef) -> Self {
         Self::new(FieldType::TextList, name)
     }
 

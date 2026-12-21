@@ -8,6 +8,7 @@
 //!
 //! The URL form of a filter value (Spatie style, §8.1) is read by [`crate::TableQuery`].
 
+use crate::ColumnRef;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
@@ -219,10 +220,10 @@ pub enum FilterShape {
 
 impl Filter {
     /// A filter of `filter_type` named `name`.
-    pub fn new(filter_type: FilterType, name: impl Into<String>) -> Self {
+    pub fn new(filter_type: FilterType, name: impl ColumnRef) -> Self {
         Self {
             filter_type,
-            name: name.into(),
+            name: name.into_column_name(),
             title: None,
             placeholder: None,
             state: None,
@@ -242,23 +243,23 @@ impl Filter {
     }
 
     /// `text` filter.
-    pub fn text(name: impl Into<String>) -> Self {
+    pub fn text(name: impl ColumnRef) -> Self {
         Self::new(FilterType::Text, name)
     }
 
     /// `number` filter.
-    pub fn number(name: impl Into<String>) -> Self {
+    pub fn number(name: impl ColumnRef) -> Self {
         Self::new(FilterType::Number, name)
     }
 
     /// `boolean` filter: `filter[x]=1` / `filter[x]=0` (D32), or one of its
     /// `options` if it declares any.
-    pub fn boolean(name: impl Into<String>) -> Self {
+    pub fn boolean(name: impl ColumnRef) -> Self {
         Self::new(FilterType::Boolean, name)
     }
 
     /// `select` filter; give it [`options`](Self::options).
-    pub fn select(name: impl Into<String>) -> Self {
+    pub fn select(name: impl ColumnRef) -> Self {
         Self::new(FilterType::Select, name)
     }
 
@@ -294,8 +295,8 @@ impl Filter {
     /// programming error in the enum, so it fails at the declaration instead of reaching a
     /// client.
     #[track_caller]
-    pub fn select_enum<E: FilterEnum>(name: impl Into<String>) -> Self {
-        let name = name.into();
+    pub fn select_enum<E: FilterEnum>(name: impl ColumnRef) -> Self {
+        let name = name.into_column_name();
         assert!(
             !E::VARIANTS.is_empty(),
             "Filter::select_enum: `{}` has no variants",
@@ -315,17 +316,17 @@ impl Filter {
     }
 
     /// `async_select` filter whose options come from `GET {endpoint}/options/{options}`.
-    pub fn async_select(name: impl Into<String>, options: impl Into<String>) -> Self {
+    pub fn async_select(name: impl ColumnRef, options: impl Into<String>) -> Self {
         Self::new(FilterType::AsyncSelect, name).source(options)
     }
 
     /// `date` filter (`YYYY-MM-DD`).
-    pub fn date(name: impl Into<String>) -> Self {
+    pub fn date(name: impl ColumnRef) -> Self {
         Self::new(FilterType::Date, name)
     }
 
     /// `date_range` filter (`state: range`, `strategy: range`).
-    pub fn date_range(name: impl Into<String>) -> Self {
+    pub fn date_range(name: impl ColumnRef) -> Self {
         let mut filter = Self::new(FilterType::DateRange, name);
         filter.state = Some(FilterState::Range);
         filter.strategy = Some(FilterStrategy::Range);
@@ -333,7 +334,7 @@ impl Filter {
     }
 
     /// `number_range` filter (`state: range`, `strategy: range`).
-    pub fn number_range(name: impl Into<String>) -> Self {
+    pub fn number_range(name: impl ColumnRef) -> Self {
         let mut filter = Self::new(FilterType::NumberRange, name);
         filter.state = Some(FilterState::Range);
         filter.strategy = Some(FilterStrategy::Range);

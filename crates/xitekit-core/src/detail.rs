@@ -33,6 +33,7 @@
 //! assert_eq!(json["schema"]["sections"][0]["items"].as_array().unwrap().len(), 1);
 //! ```
 
+use crate::ColumnRef;
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -152,9 +153,9 @@ impl DetailItem {
 
 impl DetailItem {
     /// The value `value` labelled `label`.
-    pub fn new(name: impl Into<String>, label: impl Into<String>, value: Cell) -> Self {
+    pub fn new(name: impl ColumnRef, label: impl Into<String>, value: Cell) -> Self {
         Self {
-            name: name.into(),
+            name: name.into_column_name(),
             label: label.into(),
             value,
             span: None,

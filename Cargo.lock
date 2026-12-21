@@ -5692,6 +5692,7 @@ name = "xitekit-core"
 version = "1.7.1"
 dependencies = [
  "jsonschema",
+ "laravel-rust-database",
  "rust_decimal",
  "serde",
  "serde_json",

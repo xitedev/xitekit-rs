@@ -18,6 +18,12 @@ serde_json.workspace = true
 rust_decimal.workspace = true
 # D247 accent folding (NFD / NFC; already in the tree through url and idna).
 unicode-normalization = "0.1.24"
+# `ColumnRef` for laravel-rust model columns (`Post::title`). Only switched on by laravel-rust
+# applications (the facade's `laravel-rust` feature), which already build this crate.
+laravel-rust-database = { version = "0.4", default-features = false, features = ["database"], optional = true }
+
+[features]
+laravel-rust-columns = ["dep:laravel-rust-database"]
 
 [dev-dependencies]
 jsonschema = { version = "0.64", default-features = false }
