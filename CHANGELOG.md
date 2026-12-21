@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-21
+
+Fixed: the facade with its `laravel-rust` feature did not compile on its own (the 1.7.2 release check failed; 1.7.2 was never published). Since XIT-570 that feature enables the adapter's `typed`, which enables `laravel-rust/database`, and laravel-rust-database 0.4 does not compile without a driver. New features `database-sqlite`, `database-postgres` and `database-mysql` on the facade (and `database-sqlite` on `xitekit-laravel-rust`) enable the matching laravel-rust driver; none is a default, so `--all-features` (docs.rs) builds, and an application that uses `laravel-rust` picks one, or keeps enabling a driver on laravel-rust itself. CI now runs `cargo check -p xitekit --all-features --locked`. Behaviour to adopt: a facade consumer of `laravel-rust` without a driver of its own adds a `database-*` feature.
+
 ## [1.7.2] - 2026-12-21
 
 Conforms to xitekit-spec 1.9.0 (pinned at 952394d, D248, D249). Additive. A patch by the version policy (`docs/compatibility.md`): laravel-rust is still 0.4.

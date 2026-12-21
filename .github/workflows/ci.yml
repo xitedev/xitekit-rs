@@ -91,6 +91,8 @@ jobs:
           workspaces: ". -> ../../../tmp/xk-target"
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --all-features --locked
+      # The facade alone, as the release check builds it (no application enables a driver for it).
+      - run: cargo check -p xitekit --all-features --locked
 
   db-postgres:
     name: test (PostgreSQL 17)

@@ -9,8 +9,16 @@ laravel-rust). It has no code of its own and carries the same version as both.
 
 ```sh
 cargo add xitekit                          # the contract types only
-cargo add xitekit --features laravel-rust  # plus the laravel-rust adapter
+cargo add xitekit --features laravel-rust,database-sqlite  # plus the laravel-rust adapter and a driver
 ```
+
+| Feature | Enables |
+|---|---|
+| `laravel-rust` | the adapter as `xitekit::laravel_rust`, with `typed` (which needs a laravel-rust database driver) |
+| `database-sqlite`, `database-postgres`, `database-mysql` | `laravel-rust` and that laravel-rust driver (none is a default) |
+
+`laravel-rust` alone does not compile until a driver is on: pick one of the `database-*`
+features, or enable a driver on `laravel-rust` yourself. `--all-features` (docs.rs) enables all three.
 
 | In this crate | Is |
 |---|---|

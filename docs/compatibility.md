@@ -23,7 +23,8 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 | `1.6.3` | `1.6.0` | spec 1.6 (as 1.6.2; a MediaField rollback fix) |
 | `1.7.0` | `1.6.0` | spec 1.6 (as 1.6.3; laravel-rust 0.4) |
 | `1.7.1` | `1.7.0` | spec 1.7 (every required case of the 1.7 fixtures, D245 table export, D246 saved views, D247 ordering and accent folding, and the optional `access/login-throttle`) |
-| `1.7.2` | `1.9.0` | spec 1.9 (every required case of the 1.9 fixtures, D248 development MCP server, D249 change log and `access/change-log`, and the optional `access/login-throttle`) |
+| `1.7.2` | `1.9.0` | not published (the release check failed on the facade); see 1.7.3 |
+| `1.7.3` | `1.9.0` | spec 1.9 (every required case of the 1.9 fixtures, D248 development MCP server, D249 change log and `access/change-log`, and the optional `access/login-throttle`; the facade gains `database-*` driver features) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
@@ -35,7 +36,7 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 |------------|--------------|
 | `1.0.0` | `0.2` |
 | `1.1.0` to `1.6.3` | `0.3` |
-| `1.7.0`, `1.7.1`, `1.7.2` | `0.4` |
+| `1.7.0`, `1.7.1`, `1.7.2`, `1.7.3` | `0.4` |
 
 ## Version policy
 
@@ -67,7 +68,7 @@ As of 2026-12-21. Sources: this table, xitekit-vue `docs/compatibility.md`, xite
 | `1.6.0` | `1.6.2`, `1.6.3`, `1.7.0` | `1.5.0` | `1.0.0`, `1.0.1` |
 | `1.7.0` | `1.7.1` | `1.6.0` | `1.1.0`, `1.2.0` |
 | `1.8.0` | — | — | — |
-| `1.9.0` | `1.7.2` | `1.7.0` | `1.3.0` |
+| `1.9.0` | `1.7.3` | `1.7.0` | `1.3.0` |
 
 ## Compatibility of later minors (D115)
 

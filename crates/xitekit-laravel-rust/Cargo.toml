@@ -88,8 +88,10 @@ change-log = ["laravel-rust/database", "dep:tokio"]
 typed = ["xitekit-core/laravel-rust-columns", "laravel-rust/database"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = ["dep:regex", "dep:flate2"]
-# The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
-# laravel-rust's drivers. An application enables its driver on laravel-rust itself.
+# laravel-rust's drivers (`database-sqlite` is new in 1.7.3). PostgreSQL and MySQL are also the
+# legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`). An application enables its
+# driver here, on the facade or on laravel-rust itself.
+database-sqlite = ["laravel-rust/database-sqlite"]
 database-postgres = ["laravel-rust/database-postgres"]
 database-mysql = ["laravel-rust/database-mysql"]
 # `spatie::permission`: `PermissionSet` for spatie-laravel-permission. The application enables a
