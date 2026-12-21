@@ -13,6 +13,7 @@
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};
 use laravel::inertia;
+use laravel::model::model;
 use laravel::prelude::*;
 use std::collections::BTreeMap;
 
@@ -114,6 +115,27 @@ pub async fn catalog_options(
 /// A live category, reached by id.
 pub struct Categories;
 
+/// A row of `models`: the table and its data name their columns through it (XIT-570), so
+/// renaming a field breaks the build, not the page.
+#[model(table = "models")]
+pub struct CarModel {
+    pub id: i64,
+    pub brand_id: i64,
+    pub name: String,
+    pub code: String,
+}
+
+/// A row of `categories`: the category form names its parent field through it (XIT-570).
+#[model(table = "categories")]
+pub struct CategoryRow {
+    pub id: i64,
+    pub name: String,
+    pub parent_id: Option<i64>,
+    pub lft: i64,
+    pub rgt: i64,
+    pub archived: bool,
+}
+
 /// The reached category: its id and parent.
 #[derive(Debug, Clone, Copy)]
 pub struct Category {
@@ -146,7 +168,7 @@ fn category_endpoint(id: i64) -> String {
 }
 
 pub fn category_form(id: i64) -> Form {
-    let mut parent = Field::async_select("parent_id", "parents")
+    let mut parent = Field::async_select(CategoryRow::parent_id, "parents")
         .label("Parent")
         .search(category_search());
     parent.tree = Some(true);
@@ -206,8 +228,8 @@ pub const MODELS_ENDPOINT: &str = "/_xk/table/admin.models";
 /// The models table: a `brand` relation cell per row, and the brand record on request.
 pub fn models_table() -> Table {
     Table::new("admin.models")
-        .column(Column::text("name").title("Name"))
-        .column(Column::text("code").title("Code"))
+        .column(Column::text(CarModel::name).title("Name"))
+        .column(Column::text(CarModel::code).title("Code"))
         .column(Column::relation("brand").title("Brand"))
         .per_page(4)
         .per_page_options([1, 4])
@@ -233,7 +255,12 @@ pub async fn models_data(
     let query = xitekit_laravel_rust::table_query(&request, &table)?;
     let total = db::table("models").count().await?;
     let models: Vec<(i64, i64, String, String)> = db::table("models")
-        .select(["id", "brand_id", "name", "code"])
+        .select([
+            CarModel::id.name(),
+            CarModel::brand_id.name(),
+            CarModel::name.name(),
+            CarModel::code.name(),
+        ])
         .order_by(col("id").asc())
         .for_page(query.page, query.per_page)
         .get()
@@ -263,8 +290,8 @@ pub async fn models_data(
                 cell
             });
             Row::new(*id)
-                .cell("name", Cell::new(name.as_str()))
-                .cell("code", Cell::new(code.as_str()))
+                .cell(CarModel::name, Cell::new(name.as_str()))
+                .cell(CarModel::code, Cell::new(code.as_str()))
                 .cell("brand", brand)
         })
         .collect();

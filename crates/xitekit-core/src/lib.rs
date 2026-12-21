@@ -50,6 +50,7 @@ mod breadcrumbs;
 mod changes;
 mod chart;
 mod column;
+mod column_ref;
 mod command;
 mod common;
 mod dashboard;
@@ -120,6 +121,7 @@ pub use column::{
     BadgeVariant, Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance,
     MediaDisplay, TextFormat, TextFormatOptions,
 };
+pub use column_ref::ColumnRef;
 pub use command::{
     ButtonCall, ButtonRefusal, Command, CommandKind, CommandRequest, CommandResponse, CommandScope,
     GlobalCommandRequest, landing,

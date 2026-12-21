@@ -194,6 +194,13 @@ merge cannot remove keys, and the `auth` layout forbids `topbar`, `showNotificat
 keys). An `auth.*` page that carries `xk` without a layout fails to serialize and to read
 (D18). See [`docs/laravel-rust-gaps.md`](../laravel-rust-gaps.md), gap 10.
 
+## Typed column references (XIT-570)
+
+Field names take a model column as well as a string (`Field::text(Product::name)`, feature
+`typed`), and `xitekit_laravel_rust::typed::Field` checks the field's type
+(`typed::Field::money(Product::price, Currency::USD)`). See
+[tables.md, "Typed column references"](tables.md#typed-column-references-xit-570).
+
 ## Field types
 
 Besides `text`, `textarea`, `boolean`, `select`, `checkbox` and `radio`: `Field::async_select`

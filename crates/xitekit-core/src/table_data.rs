@@ -1,6 +1,7 @@
 //! Table data props (`table-data.schema.json`): `rows` and `meta`, reloaded with Inertia partial
 //! reloads.
 
+use crate::ColumnRef;
 use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
@@ -426,7 +427,7 @@ impl Cell {
     /// that filter (not a range or `boolean` filter) for the actor; otherwise it is dropped
     /// when the table data is sent. Never on a masked, `sensitive` or secret value.
     #[must_use]
-    pub fn quick_filter(mut self, name: impl Into<String>, value: impl Into<Key>) -> Self {
+    pub fn quick_filter(mut self, name: impl ColumnRef, value: impl Into<Key>) -> Self {
         self.filter = Some(CellFilter::new(name, value));
         self
     }
@@ -434,13 +435,13 @@ impl Cell {
 
 impl CellFilter {
     /// `{name, value}`: a string or safe-integer value.
-    pub fn new(name: impl Into<String>, value: impl Into<Key>) -> Self {
+    pub fn new(name: impl ColumnRef, value: impl Into<Key>) -> Self {
         let value = match value.into() {
             Key::Int(int) => serde_json::Value::from(int.get()),
             Key::Str(text) => serde_json::Value::String(text),
         };
         Self {
-            name: name.into(),
+            name: name.into_column_name(),
             value,
         }
     }
@@ -638,8 +639,8 @@ impl Row {
 
     /// Add a cell.
     #[must_use]
-    pub fn cell(mut self, column: impl Into<String>, cell: Cell) -> Self {
-        self.cells.insert(column.into(), cell);
+    pub fn cell(mut self, column: impl ColumnRef, cell: Cell) -> Self {
+        self.cells.insert(column.into_column_name(), cell);
         self
     }
 

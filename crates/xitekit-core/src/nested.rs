@@ -6,6 +6,7 @@
 //! the form, with at most [`MAX_NESTED_FIELDS`] children each, and only fields of the D121
 //! allowlist as children. Errors use dotted paths (`address.city`, `lines.0.sku`).
 
+use crate::ColumnRef;
 use serde::Serializer;
 use serde_json::{Map, Value};
 
@@ -23,7 +24,7 @@ pub const MAX_REPEATER_ROWS: u32 = 100;
 impl Field {
     /// D121: a group of `fields` named `name`; its value is an object keyed by the child
     /// names, its errors are at `name.child`. `readonly` and `disabled` apply to every child.
-    pub fn group(name: impl Into<String>, fields: impl IntoIterator<Item = Field>) -> Self {
+    pub fn group(name: impl ColumnRef, fields: impl IntoIterator<Item = Field>) -> Self {
         let mut field = Self::new(FieldType::Group, name);
         field.fields = Some(fields.into_iter().collect());
         field
@@ -34,7 +35,7 @@ impl Field {
     /// itself, at `name`. A save replaces the list. An actor who may not see every child (a
     /// gate) gets the repeater `readonly` (D122 item 3); to lock it for view-only access, make
     /// the repeater itself readonly, since an editable repeater with a readonly child fails.
-    pub fn repeater(name: impl Into<String>, fields: impl IntoIterator<Item = Field>) -> Self {
+    pub fn repeater(name: impl ColumnRef, fields: impl IntoIterator<Item = Field>) -> Self {
         let mut field = Self::new(FieldType::Repeater, name);
         field.fields = Some(fields.into_iter().collect());
         field

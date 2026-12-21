@@ -126,6 +126,8 @@ pub mod social;
 ))]
 pub mod spatie;
 pub mod two_factor;
+#[cfg(feature = "typed")]
+pub mod typed;
 #[cfg(feature = "model-options")]
 mod unique;
 mod upload;

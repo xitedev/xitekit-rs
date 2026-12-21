@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ColumnRef;
 use crate::access::{Gate, gate_builders};
 use crate::common::{MAX_PLAIN_TEXT, is_identifier, is_name};
 use crate::detail::{InvalidDetail, check_label, check_plain, invalid};
@@ -238,13 +239,13 @@ impl ChangeItem {
     /// A shown item: the display texts before and after ([`change_log_text`]). The block's
     /// event decides which of them go out.
     pub fn shown(
-        name: impl Into<String>,
+        name: impl ColumnRef,
         label: impl Into<String>,
         old: Option<String>,
         new: Option<String>,
     ) -> Self {
         Self {
-            name: name.into(),
+            name: name.into_column_name(),
             label: label.into(),
             values: Some((old, new)),
         }
@@ -252,9 +253,9 @@ impl ChangeItem {
 
     /// A masked item: its name and label, no value (a sensitive field without the unmask
     /// ability, or a secret).
-    pub fn masked(name: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn masked(name: impl ColumnRef, label: impl Into<String>) -> Self {
         Self {
-            name: name.into(),
+            name: name.into_column_name(),
             label: label.into(),
             values: None,
         }

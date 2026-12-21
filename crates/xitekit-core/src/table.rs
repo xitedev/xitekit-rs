@@ -2,6 +2,7 @@
 //!
 //! The `relation`, `media`, `stack` and `component` columns are deferred.
 
+use crate::ColumnRef;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::ser::Error as _;
@@ -362,11 +363,14 @@ impl Table {
     pub fn sort(
         mut self,
         default: impl Into<String>,
-        allowed: impl IntoIterator<Item = impl Into<String>>,
+        allowed: impl IntoIterator<Item = impl ColumnRef>,
     ) -> Self {
         self.sort = Some(TableSort {
             default: Some(default.into()),
-            allowed: allowed.into_iter().map(Into::into).collect(),
+            allowed: allowed
+                .into_iter()
+                .map(ColumnRef::into_column_name)
+                .collect(),
         });
         self
     }
@@ -451,9 +455,9 @@ impl Table {
     /// the rows without a `sort` parameter by that column, then key, with distinct values among
     /// the actor's rows.
     #[must_use]
-    pub fn sortable_rows_by(mut self, order_column: impl Into<String>) -> Self {
+    pub fn sortable_rows_by(mut self, order_column: impl ColumnRef) -> Self {
         self.sortable_rows = Some(true);
-        self.order_column_name = Some(order_column.into());
+        self.order_column_name = Some(order_column.into_column_name());
         self
     }
 

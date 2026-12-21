@@ -83,6 +83,9 @@ table-views = ["laravel-rust/database"]
 # `change_log`: the change log list, entry page and record history (D249), read from the
 # spatie `activity_log` table. Same database driver note.
 change-log = ["laravel-rust/database", "dep:tokio"]
+# `typed`: column, field and filter constructors over laravel-rust model columns with a type
+# check, and `ColumnRef` for model columns in every core constructor (XIT-570).
+typed = ["xitekit-core/laravel-rust-columns", "laravel-rust/database"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = ["dep:regex", "dep:flate2"]
 # The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
@@ -182,3 +185,7 @@ required-features = ["mcp", "model-options", "testing"]
 [[test]]
 name = "export_views"
 required-features = ["table-views", "model-options", "testing"]
+
+[[test]]
+name = "typed"
+required-features = ["typed"]

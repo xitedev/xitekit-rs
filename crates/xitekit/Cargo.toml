@@ -17,7 +17,7 @@ xitekit-laravel-rust = { workspace = true, optional = true }
 
 [features]
 # The laravel-rust adapter as `xitekit::laravel_rust`.
-laravel-rust = ["dep:xitekit-laravel-rust"]
+laravel-rust = ["dep:xitekit-laravel-rust", "xitekit-laravel-rust/typed"]
 
 [package.metadata.docs.rs]
 all-features = true

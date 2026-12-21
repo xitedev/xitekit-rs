@@ -1,5 +1,6 @@
 //! Forms (`form.schema.json`, `auth.schema.json`).
 
+use crate::ColumnRef;
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::access::{Permissions, visible};
@@ -368,13 +369,16 @@ impl FormStep {
     pub fn new(
         id: impl Into<String>,
         title: impl Into<String>,
-        fields: impl IntoIterator<Item = impl Into<String>>,
+        fields: impl IntoIterator<Item = impl ColumnRef>,
     ) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
             description: None,
-            fields: fields.into_iter().map(Into::into).collect(),
+            fields: fields
+                .into_iter()
+                .map(ColumnRef::into_column_name)
+                .collect(),
         }
     }
 
@@ -575,8 +579,8 @@ impl Form {
 
     /// Set an initial value.
     #[must_use]
-    pub fn value(mut self, name: impl Into<String>, value: impl Into<serde_json::Value>) -> Self {
-        self.values.insert(name.into(), value.into());
+    pub fn value(mut self, name: impl ColumnRef, value: impl Into<serde_json::Value>) -> Self {
+        self.values.insert(name.into_column_name(), value.into());
         self
     }
 

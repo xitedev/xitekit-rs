@@ -3,6 +3,7 @@
 //! Covered primitives: `text` (with formats), `badge`, `link`, `actions`, `checkbox`,
 //! `drag_handle`. Deferred: `relation`, `media`, `stack`, `component` (deserializing them fails).
 
+use crate::ColumnRef;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
@@ -621,10 +622,10 @@ impl<'de> Deserialize<'de> for Column {
 
 impl Column {
     /// A column of `column_type` named `name`.
-    pub fn new(column_type: ColumnType, name: impl Into<String>) -> Self {
+    pub fn new(column_type: ColumnType, name: impl ColumnRef) -> Self {
         Self {
             column_type,
-            name: name.into(),
+            name: name.into_column_name(),
             title: None,
             title_icon: None,
             sortable: None,
@@ -672,37 +673,37 @@ impl Column {
     }
 
     /// `text` column.
-    pub fn text(name: impl Into<String>) -> Self {
+    pub fn text(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Text, name)
     }
 
     /// `text` column with a format.
-    pub fn formatted(name: impl Into<String>, format: TextFormat) -> Self {
+    pub fn formatted(name: impl ColumnRef, format: TextFormat) -> Self {
         Self::text(name).format(format)
     }
 
     /// `badge` column.
-    pub fn badge(name: impl Into<String>) -> Self {
+    pub fn badge(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Badge, name)
     }
 
     /// `link` column.
-    pub fn link(name: impl Into<String>) -> Self {
+    pub fn link(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Link, name)
     }
 
     /// `actions` column (row commands).
-    pub fn actions(name: impl Into<String>) -> Self {
+    pub fn actions(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Actions, name)
     }
 
     /// `drag_handle` column: the handle of row reordering (`sortableRows`, D34; widgets D92).
-    pub fn drag_handle(name: impl Into<String>) -> Self {
+    pub fn drag_handle(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::DragHandle, name)
     }
 
     /// `checkbox` column (row selection).
-    pub fn checkbox(name: impl Into<String>) -> Self {
+    pub fn checkbox(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Checkbox, name)
     }
 
@@ -722,8 +723,8 @@ impl Column {
 
     /// Sortable by another key.
     #[must_use]
-    pub fn sortable_by(mut self, key: impl Into<String>) -> Self {
-        self.sortable = Some(key.into().into());
+    pub fn sortable_by(mut self, key: impl ColumnRef) -> Self {
+        self.sortable = Some(key.into_column_name().into());
         self
     }
 
@@ -739,8 +740,8 @@ impl Column {
     /// Filterable by the table filter named `filter` (`filterable: "brand_id"`), such as a
     /// relation column filtered by its foreign key. That filter is hidden with this column.
     #[must_use]
-    pub fn filterable_by(mut self, filter: impl Into<String>) -> Self {
-        self.filterable = Some(filter.into().into());
+    pub fn filterable_by(mut self, filter: impl ColumnRef) -> Self {
+        self.filterable = Some(filter.into_column_name().into());
         self
     }
 
@@ -865,12 +866,12 @@ impl Column {
     }
 
     /// `relation` column: one related record (`cell.v`, `cell.href`).
-    pub fn relation(name: impl Into<String>) -> Self {
+    pub fn relation(name: impl ColumnRef) -> Self {
         Self::new(ColumnType::Relation, name)
     }
 
     /// `relation` column with several related records (`cell.items`), at most `limit` shown.
-    pub fn relation_many(name: impl Into<String>, limit: u32) -> Self {
+    pub fn relation_many(name: impl ColumnRef, limit: u32) -> Self {
         let mut column = Self::relation(name);
         column.many = Some(true);
         column.limit = Some(limit);
@@ -881,7 +882,7 @@ impl Column {
     /// actor may see, linked by `cell.href` to the related table filtered by this record
     /// ([`Table::related_href`](crate::Table::related_href)). Count inside the actor's scope of
     /// the related resource: a count over rows the actor cannot see reveals that they exist.
-    pub fn relation_count(name: impl Into<String>) -> Self {
+    pub fn relation_count(name: impl ColumnRef) -> Self {
         let mut column = Self::relation(name);
         column.count = Some(ColumnCount::Only(true));
         column
@@ -909,21 +910,21 @@ impl Column {
     }
 
     /// `media` column.
-    pub fn media(name: impl Into<String>, display: MediaDisplay) -> Self {
+    pub fn media(name: impl ColumnRef, display: MediaDisplay) -> Self {
         let mut column = Self::new(ColumnType::Media, name);
         column.display = Some(display);
         column
     }
 
     /// `stack` column of `columns`, whose cells are keyed by child name.
-    pub fn stack(name: impl Into<String>, columns: impl IntoIterator<Item = Column>) -> Self {
+    pub fn stack(name: impl ColumnRef, columns: impl IntoIterator<Item = Column>) -> Self {
         let mut column = Self::new(ColumnType::Stack, name);
         column.columns = Some(columns.into_iter().collect());
         column
     }
 
     /// `component` column rendering the registered client component `component`.
-    pub fn component(name: impl Into<String>, component: impl Into<String>) -> Self {
+    pub fn component(name: impl ColumnRef, component: impl Into<String>) -> Self {
         let mut column = Self::new(ColumnType::Component, name);
         column.component = Some(component.into());
         column
