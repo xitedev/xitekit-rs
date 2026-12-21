@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "filters": {
+      "subject": "item:3"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 4,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-at",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T09:40:00Z"
+        },
+        "causer": {
+          "v": "Other Lead"
+        },
+        "event": {
+          "text": "Updated",
+          "v": "updated"
+        },
+        "fields": {
+          "v": [
+            "Name"
+          ]
+        },
+        "origin": {
+          "text": "Interface",
+          "v": "ui"
+        },
+        "subject": {
+          "text": "Item #3",
+          "v": "item:3"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

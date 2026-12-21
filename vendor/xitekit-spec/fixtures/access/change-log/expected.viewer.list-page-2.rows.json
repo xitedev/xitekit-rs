@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 2,
+    "page": 2,
+    "perPage": 4,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-at",
+    "total": 6
+  },
+  "rows": [
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T09:10:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Updated",
+          "v": "updated"
+        },
+        "fields": {
+          "v": [
+            "Price"
+          ]
+        },
+        "origin": {
+          "text": "Interface",
+          "v": "ui"
+        },
+        "subject": {
+          "text": "Item #1",
+          "v": "item:1"
+        }
+      },
+      "key": 2
+    },
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T09:00:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Created",
+          "v": "created"
+        },
+        "fields": {
+          "v": [
+            "Name",
+            "Price",
+            "Note"
+          ]
+        },
+        "origin": {
+          "text": "Interface",
+          "v": "ui"
+        },
+        "subject": {
+          "text": "Item #1",
+          "v": "item:1"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# Change log
+
+A change log records every create, update and delete of the models an application opts in, and shows them on a page that xitekit serves itself. The rules are D249 in [decisions.md](decisions.md); this page is the short version.
+
+**Writing.** A model opts in with one declaration and one registration in the backend. Each change writes one row of the `activity_log` table (the layout of spatie laravel-activitylog v5, so PHP and Rust applications read each other's rows; [`change-log.schema.json`](../schema/change-log.schema.json)) in the same transaction as the change. Only changed attributes are kept. Secret attributes (declared, hidden from serialization, encrypted, or secret by name: `password`, `*_token`, `*_key`, …, vectors in [`fixtures/change-log-secret/names`](../fixtures/change-log-secret/names/case.json)) are never stored: only their names, in `properties.xitekit.secretChanged`. Each row records where the change came from (`ui`, `api`, `mcp`, `console`, `queue`, `system`); the server sets it and no request can.
+
+**Reading.** The application registers each subject type with its read ability, its row scope and its fields. The list at `/change-log`, the entry page and the history block of a record page show an actor only entries of records the actor may read now, with only the fields the actor may see. A `sensitive` field without the unmask right and a secret show as "changed" without values; an update of hidden fields only is not shown at all; a deleted record stays visible only through a scope snapshot stored with the row. A hidden entry answers the same `404` as an id that does not exist.
+
+**Rendering.** The entry page carries a `changes` block (field, before, after). The required case [`access/change-log`](../fixtures/access/change-log/case.json) checks the read rules; backend tests check the write rules.

@@ -23,7 +23,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `expected_ignored` | array | – | The `meta.ignored` entries the answer must carry. |
 | `id` | string | pattern `^[a-z0-9-]+(/[a-z0-9-]+)+$` | Path of the case directory under `fixtures/`. |
 | `input` | RelativeFile | – | Path relative to the case directory. |
-| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames" \\| "exportCell" \\| "exportFilename" \\| "sort" \\| "devSchema" \\| "devDocsPage" \\| "devDocsSearch"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames"; or const "exportCell"; or const "exportFilename"; or const "sort"; or const "devSchema"; or const "devDocsPage"; or const "devDocsSearch" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
+| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames" \\| "exportCell" \\| "exportFilename" \\| "sort" \\| "devSchema" \\| "devDocsPage" \\| "devDocsSearch" \\| "changeLogSecret"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames"; or const "exportCell"; or const "exportFilename"; or const "sort"; or const "devSchema"; or const "devDocsPage"; or const "devDocsSearch"; or const "changeLogSecret" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
 | `leaks` | array | – | Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks. |
 | `leaks[].actors` | array | minItems 1 | Actors that must never receive these values. |
 | `leaks[].reason` | string | minLength 1 | Why the values must not reach these actors, for readers. |
@@ -33,12 +33,12 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `session` | "actor" \\| "guest" | – | How the session starts: `actor` (default) signed in as the actor, `guest` signed out, so the steps sign in themselves with the actor's credentials (`subject: "auth"`, D76). |
 | `since` | string | pattern `^[1-9][0-9]*\.(0\|[1-9][0-9]*)\.0$` | D116: the spec minor that first required this case (`1.0.0` for the 1.0 baseline; never a patch, never 0.x). A backend that claims "conforms to 1.N" passes every required case whose `since` is at most 1.N. Required on required access cases from 1.0.0 on (`check:cases`; before 1.0 a missing `since` is a warning and a present one must be `1.0.0`). Other cases may omit it. |
 | `spec` | `search.schema.json` | – | The SearchSpec under test (D124). |
-| `subject` | "table" \\| "form" \\| "dashboard" \\| "auth" \\| "notifications" \\| "palette" \\| "detail" \\| "media" | – | What `input.json` declares and which oracle `check:cases` applies (`docs/fixtures.md`). |
+| `subject` | "table" \\| "form" \\| "dashboard" \\| "auth" \\| "notifications" \\| "palette" \\| "detail" \\| "media" \\| "changeLog" | – | What `input.json` declares and which oracle `check:cases` applies (`docs/fixtures.md`). |
 | `title` | string | minLength 1 | Short human title of the case. |
 | `url` | string | pattern `^/[^\s#]*$` | The table request URL with its search query. |
 | `vectors` | array | minItems 1 | Money codec vectors: each names an `op`, its `input` and the `expected` result or `error`. |
 | `vectors[].error` | MoneyError; or "not_a_number" \\| "non_geographic" \\| "invalid_number" | – | The error the operation must raise instead of a result. |
-| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean; or `dev-mcp.schema.json#/$defs/docsIndex/properties/pages/items`; or `dev-mcp.schema.json#/$defs/searchDocsResult/properties/matches` | minItems 1 | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. Or, in another shape: The field exactly as written between delimiters (quoted when needed). Or, in another shape: The `Content-Disposition` header value. Or, in another shape: The keys of every page, in order. |
+| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean; or `dev-mcp.schema.json#/$defs/docsIndex/properties/pages/items`; or `dev-mcp.schema.json#/$defs/searchDocsResult/properties/matches` | minItems 1 | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. Or, in another shape: The field exactly as written between delimiters (quoted when needed). Or, in another shape: The `Content-Disposition` header value. Or, in another shape: The keys of every page, in order. Or, in another shape: `true` when the name is secret. |
 | `vectors[].expected.formatted` | string | minLength 1 | – |
 | `vectors[].expected.international` | string | – | – |
 | `vectors[].expected.national` | string | – | – |
@@ -71,6 +71,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `vectors[].input.markdown` | string | – | – |
 | `vectors[].input.mask` | `common.schema.json#/$defs/mask` | – | – |
 | `vectors[].input.money` | `money.schema.json` | – | – |
+| `vectors[].input.name` | string | minLength 1 | An attribute name as a model declares it (snake_case or camelCase). |
 | `vectors[].input.nonGeographic` | boolean | – | D114: the field option `nonGeographic`. |
 | `vectors[].input.now` | string | format date-time | – |
 | `vectors[].input.nulls` | "last" \\| "first" | – | The column's `sortNulls` (default `last`). |
@@ -150,6 +151,39 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `auth.throttle` | object | – | Per-actor throttle of failed second-factor codes (at most 10 per 15 minutes): the challenge, `confirm` and code re-authentication share it. |
 | `auth.throttle.maxFailures` | integer | minimum 1, maximum 10 | – |
 | `auth.throttle.windowSeconds` | integer | minimum 900, maximum 86400 | – |
+| `changeLog` | CaseChangeLog | – | D249: the change log of `subject: "changeLog"`. Entries come from `table`, a table in the `activity_log` layout (`change-log.schema.json`, with `attribute_changes` and `properties` as JSON text). `url` is the list page and its plain-JSON data call; `{url}/{id}` is the entry page. `ability` opens both; `unregistered` shows entries of types the registry does not list, and entries of deleted records without a matching snapshot. `causers` is the user store a causer is shown from. `subjects` is the registry, in order. |
+| `changeLog.ability` | Ability | – | – |
+| `changeLog.causers` | object | – | Users whose `causer_type` is `type`, read from `table` by `id`; shown by `label` to an actor whose `scope` reaches the user, otherwise as someone. |
+| `changeLog.causers.label` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.causers.scope` | CaseScope | – | Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute. |
+| `changeLog.causers.scope.bypass` | Ability | – | – |
+| `changeLog.causers.scope.where` | array | minItems 1 | – |
+| `changeLog.causers.scope.where[].actor` | `common.schema.json#/$defs/name` | – | Attribute of the actor (`id` or a key of `attributes`). |
+| `changeLog.causers.scope.where[].column` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.causers.table` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.causers.type` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.perPage` | integer | minimum 1, maximum 100 | – |
+| `changeLog.subjects` | array | minItems 1 | – |
+| `changeLog.subjects[].ability` | Ability | – | – |
+| `changeLog.subjects[].fields` | array | minItems 1 | – |
+| `changeLog.subjects[].fields[].label` | string | minLength 1 | – |
+| `changeLog.subjects[].fields[].name` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.subjects[].fields[].secret` | const true | – | Declared secret (D249 item 3); a name secret by `changeLogSecret` is secret without it. |
+| `changeLog.subjects[].fields[].see` | Ability | – | – |
+| `changeLog.subjects[].fields[].sensitive` | object | – | – |
+| `changeLog.subjects[].fields[].sensitive.unmask` | Ability | – | – |
+| `changeLog.subjects[].scope` | CaseScope | – | Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute. |
+| `changeLog.subjects[].scope.bypass` | Ability | – | – |
+| `changeLog.subjects[].scope.where` | array | minItems 1 | – |
+| `changeLog.subjects[].scope.where[].actor` | `common.schema.json#/$defs/name` | – | Attribute of the actor (`id` or a key of `attributes`). |
+| `changeLog.subjects[].scope.where[].column` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.subjects[].scopeSnapshot` | array | minItems 1, unique items | Scope columns stored in `properties.xitekit.scope` (D249 item 6); each must be a `where` column of `scope`. |
+| `changeLog.subjects[].table` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.subjects[].title` | string | minLength 1 | – |
+| `changeLog.subjects[].type` | `common.schema.json#/$defs/name` | – | The morph name. |
+| `changeLog.table` | `common.schema.json#/$defs/name` | – | – |
+| `changeLog.unregistered` | Ability | – | – |
+| `changeLog.url` | string | pattern `^/[a-z0-9/_-]*[a-z0-9]$` | The list page, a local path without query; the data call is the plain-JSON `GET` of it. |
 | `dashboard` | CaseDashboard | – | Dashboard page (docs/dashboard.md) as a backend would declare it. `url` is the page URL; a runner compares the page payload (`props.schema` of the Xitekit page, D16) with `expected.<actor>.schema.json`. Widgets keep their order; a widget whose `see` ability the actor lacks is absent from the payload. |
 | `dashboard.buttons` | array | – | D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251). With `owner` (D95) the endpoint is `/_xk/form/{form}/{owner}`: a load naming an owner outside the actor's scope or not in `owner.ids` answers `404` before the `403`, and an in-scope load answers the form with the loaded endpoint. |
 | `dashboard.buttons[].button` | object | – | – |

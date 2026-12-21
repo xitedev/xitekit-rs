@@ -1,0 +1,72 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "entry",
+      "items": [
+        {
+          "label": "Time",
+          "name": "at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T10:30:00Z"
+          }
+        },
+        {
+          "label": "Event",
+          "name": "event",
+          "value": {
+            "text": "Updated",
+            "v": "updated"
+          }
+        },
+        {
+          "label": "Record",
+          "name": "subject",
+          "value": {
+            "text": "Supplier #1",
+            "v": "supplier:1"
+          }
+        },
+        {
+          "label": "By",
+          "name": "causer",
+          "value": {
+            "v": "Manager User"
+          }
+        },
+        {
+          "label": "Source",
+          "name": "origin",
+          "value": {
+            "text": "Queue",
+            "v": "queue"
+          }
+        }
+      ],
+      "title": "Entry",
+      "type": "fields"
+    },
+    {
+      "event": "updated",
+      "id": "changes",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "new": "Acme Supply Co",
+          "old": "Acme Supply"
+        }
+      ],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/10",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 10
+  },
+  "title": "Supplier #1"
+}

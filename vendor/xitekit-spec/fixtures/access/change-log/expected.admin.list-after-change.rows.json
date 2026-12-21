@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 4,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-at",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T10:30:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Updated",
+          "v": "updated"
+        },
+        "fields": {
+          "v": [
+            "Name"
+          ]
+        },
+        "origin": {
+          "text": "Queue",
+          "v": "queue"
+        },
+        "subject": {
+          "text": "Supplier #1",
+          "v": "supplier:1"
+        }
+      },
+      "key": 10
+    }
+  ]
+}

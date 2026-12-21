@@ -35,6 +35,9 @@ spatie-laravel-permission = { version = "0.1.5", optional = true }
 spatie-laravel-medialibrary = { version = "0.1.8", optional = true }
 spatie-laravel-translatable = { version = "0.1.5", optional = true }
 spatie-laravel-tags = { version = "0.1.4", optional = true }
+# Pinned below 0.2.6, which needs package-tools 0.1.10 and so newer medialibrary, translatable, tags
+# and permission releases than the bridges above use.
+spatie-laravel-activitylog = { version = "=0.2.5", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 # Warnings of `options::ModelOptions` (already in the tree through laravel-rust).
@@ -77,6 +80,9 @@ dev-mcp = ["dep:rmcp", "rmcp/transport-io", "dep:tokio", "tokio/io-std", "dep:un
 # `views`: the saved views store and endpoints (D246). The application enables a laravel-rust
 # database driver; none is chosen here.
 table-views = ["laravel-rust/database"]
+# `change_log`: the change log list, entry page and record history (D249), read from the
+# spatie `activity_log` table. Same database driver note.
+change-log = ["laravel-rust/database", "dep:tokio"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = ["dep:regex", "dep:flate2"]
 # The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
@@ -92,6 +98,8 @@ spatie-media = ["dep:spatie-laravel-medialibrary", "dep:file-format"]
 spatie-translatable = ["dep:spatie-laravel-translatable"]
 # `spatie::tags`: `TagsField` for spatie-laravel-tags (same driver note).
 spatie-tags = ["dep:spatie-laravel-tags"]
+# `spatie::activitylog`: change-log writes through spatie-laravel-activitylog (D249).
+spatie-activitylog = ["change-log", "dep:spatie-laravel-activitylog"]
 
 [dev-dependencies]
 laravel-rust = { workspace = true, features = ["database-sqlite"] }
@@ -126,6 +134,10 @@ required-features = ["spatie-permission"]
 [[test]]
 name = "spatie_media"
 required-features = ["spatie-media"]
+
+[[test]]
+name = "change_log"
+required-features = ["spatie-activitylog"]
 
 [[test]]
 name = "spatie_translatable"

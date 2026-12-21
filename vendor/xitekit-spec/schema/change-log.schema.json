@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.9.0/schema/change-log.schema.json",
+  "title": "ChangeLogEntry",
+  "description": "D249 item 2: one stored change-log entry, a row of the `activity_log` table in the spatie laravel-activitylog v5 layout, as JSON with the column names as keys (a storage format, not a wire payload: D248's redaction table leaves it out). `event` and `description` are the event; `subject_type` is the model's morph name; `attribute_changes` holds what changed, never a secret value (item 3); `properties.xitekit` is xitekit's own member and every other member of `properties` belongs to the application. Every backend writes entries a peer backend reads.",
+  "type": "object",
+  "required": [
+    "id",
+    "log_name",
+    "description",
+    "subject_type",
+    "subject_id",
+    "event",
+    "causer_type",
+    "causer_id",
+    "attribute_changes",
+    "properties",
+    "created_at"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/safeInteger"
+    },
+    "log_name": {
+      "description": "The spatie log name; `default` unless the application names another.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "description": {
+      "description": "The event name, as spatie writes it for model events.",
+      "enum": [
+        "created",
+        "updated",
+        "deleted"
+      ]
+    },
+    "subject_type": {
+      "description": "The model's morph name (never a class name).",
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "subject_id": {
+      "description": "The record key.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/safeInteger"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      ]
+    },
+    "event": {
+      "enum": [
+        "created",
+        "updated",
+        "deleted"
+      ]
+    },
+    "causer_type": {
+      "description": "The acting user's morph name, or `null` without a user (console, system).",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "causer_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/safeInteger"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attribute_changes": {
+      "$ref": "#/$defs/attributeChanges"
+    },
+    "properties": {
+      "description": "Spatie's properties; xitekit writes and reads only `xitekit`.",
+      "type": "object",
+      "required": [
+        "xitekit"
+      ],
+      "properties": {
+        "xitekit": {
+          "$ref": "#/$defs/xitekit"
+        }
+      }
+    },
+    "batch_uuid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/instant"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "created"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "description": {
+            "const": "created"
+          },
+          "attribute_changes": {
+            "required": [
+              "attributes"
+            ],
+            "properties": {
+              "old": false
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "updated"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "description": {
+            "const": "updated"
+          },
+          "attribute_changes": {
+            "required": [
+              "attributes",
+              "old"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "deleted"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "description": {
+            "const": "deleted"
+          },
+          "attribute_changes": {
+            "required": [
+              "old"
+            ],
+            "properties": {
+              "attributes": false
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ],
+  "$defs": {
+    "attributeChanges": {
+      "title": "ChangeLogAttributeChanges",
+      "description": "D249 item 2: `attributes` (after) and `old` (before), by attribute name; only the attributes that changed, never a secret one.",
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "description": "A JSON scalar as the model serializes the attribute, or `null`.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "old": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "description": "A JSON scalar as the model serializes the attribute, or `null`.",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "origin": {
+      "title": "ChangeLogOrigin",
+      "description": "D249 item 5: where the write came from, set by the server only.",
+      "enum": [
+        "ui",
+        "api",
+        "mcp",
+        "console",
+        "queue",
+        "system"
+      ]
+    },
+    "xitekit": {
+      "title": "ChangeLogProperties",
+      "description": "D249 item 2: xitekit's member of `properties`. `v` is `1`; `secretChanged` lists, unique and sorted, the secret attributes whose value changed (their values are nowhere); `scope` is the registry's scope snapshot (item 6), attribute name to value.",
+      "type": "object",
+      "required": [
+        "v",
+        "origin"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        },
+        "secretChanged": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          }
+        },
+        "scope": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/safeInteger"
+              },
+              {
+                "type": "string",
+                "maxLength": 255
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

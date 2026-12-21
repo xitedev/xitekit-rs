@@ -1692,6 +1692,9 @@ fn check_step(
             problems.push(format!("{id}: not valid against page.schema.json: {error}"));
         }
         actual = actual["props"]["schema"].take();
+        if schema == Some("table.schema.json") {
+            table_defaults(&mut actual);
+        }
     }
     if let Some(schema) = schema {
         if schema == "page.schema.json" && actual["component"] != "Xitekit" {
@@ -1706,7 +1709,13 @@ fn check_step(
             problems.push(format!("{id}: {pointer} is missing"));
         }
     }
-    if let Some(body) = expected_body {
+    let table_page = compares_payload(step, schema) && schema == Some("table.schema.json");
+    let defaulted = expected_body.filter(|_| table_page).map(|body| {
+        let mut body = body.clone();
+        table_defaults(&mut body);
+        body
+    });
+    if let Some(body) = defaulted.as_ref().or(expected_body) {
         let ignore: Vec<&str> = expected
             .get("ignore")
             .and_then(Value::as_array)
@@ -2381,7 +2390,16 @@ fn csp_policy_problems(policy: &str) -> Vec<String> {
 
 /// Whether `step` is the page step of a dashboard or detail case, compared on the page payload.
 fn compares_payload(step: &Value, schema: Option<&str>) -> bool {
-    matches!(schema, Some("dashboard.schema.json" | "detail.schema.json")) && is_page_visit(step)
+    match schema {
+        Some("dashboard.schema.json" | "detail.schema.json") => is_page_visit(step),
+        // D249: the change log's list page, the visit with `X-Inertia: true` (its plain `GET`
+        // is the data call).
+        Some("table.schema.json") => {
+            step["method"].as_str().unwrap_or("GET") == "GET"
+                && step["headers"]["X-Inertia"] == "true"
+        }
+        _ => false,
+    }
 }
 
 /// `body` as a step is compared and captured on: a page step's `props.schema` (D16).
@@ -4982,7 +5000,7 @@ impl Replay<'_> {
             })
             .collect();
         let mut problems = Vec::new();
-        if let Some(page) = self.table_page {
+        if let Some(page) = self.table_page.filter(|_| self.case["subject"] == "table") {
             // Before the steps, which may change rows (and with them a filter's options).
             let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
             for (steps, values) in &leaks {
@@ -5907,6 +5925,92 @@ pub struct CaseScope {
     pub conditions: Vec<CaseScopeWhere>,
 }
 
+/// The change log of a `changeLog` case (D249, `case-input.schema.json#/$defs/changeLog`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseChangeLog {
+    /// The entries table (spatie `activity_log` layout).
+    pub table: String,
+    /// The list URL; entries are at `{url}/{id}`.
+    pub url: String,
+    /// The change log ability (`403` without it).
+    pub ability: String,
+    /// The ability that shows unregistered entries masked; nobody when absent.
+    pub unregistered: Option<String>,
+    /// Rows per page (default 25).
+    pub per_page: Option<u32>,
+    /// The causer user store.
+    pub causers: CaseChangeLogCausers,
+    /// The registry, in registration order.
+    pub subjects: Vec<CaseChangeLogSubject>,
+}
+
+/// The causer store of a change-log case.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseChangeLogCausers {
+    /// The causer morph name.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The user table (key `id`).
+    pub table: String,
+    /// The name column.
+    pub label: String,
+    /// The users the actor may see.
+    pub scope: Option<CaseScope>,
+}
+
+/// One registered subject of a change-log case.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseChangeLogSubject {
+    /// The morph name.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The title.
+    pub title: String,
+    /// The record table (key `id`).
+    pub table: String,
+    /// The read ability; open when absent.
+    pub ability: Option<String>,
+    /// The row scope.
+    pub scope: Option<CaseScope>,
+    /// The scope snapshot columns.
+    pub scope_snapshot: Option<Vec<String>>,
+    /// The declared fields, in order.
+    pub fields: Vec<CaseChangeLogField>,
+}
+
+/// One declared field of a change-log subject.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseChangeLogField {
+    /// The attribute name.
+    pub name: String,
+    /// The label.
+    pub label: String,
+    /// The `see` ability; open when absent.
+    pub see: Option<String>,
+    /// A sensitive field: `{unmask?}`.
+    pub sensitive: Option<CaseChangeLogSensitive>,
+    /// A declared secret.
+    #[serde(default)]
+    pub secret: bool,
+}
+
+/// The `sensitive` declaration of a change-log field.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseChangeLogSensitive {
+    /// The unmask ability; nobody unmasks when absent.
+    pub unmask: Option<String>,
+}
+
 /// The palette of a `palette` case (D105, `case-input.schema.json#/$defs/palette`): who may
 /// search, the shortest term, and the modules over the case resource.
 #[derive(Debug, Clone, Deserialize)]
@@ -6049,6 +6153,8 @@ pub struct ResourceCase {
     pub notifications: Option<CaseNotifications>,
     /// The palette of a `palette` case (D105).
     pub palette: Option<CasePalette>,
+    /// The change log of a `changeLog` case (D249).
+    pub change_log: Option<CaseChangeLog>,
 }
 
 impl ResourceCase {
@@ -6093,8 +6199,29 @@ impl ResourceCase {
             .map(|form| serde_json::from_value(form.clone()))
             .transpose()
             .unwrap_or_else(|error| panic!("{id}: input.json form: {error}"));
-        let resource = serde_json::from_value(input["resource"].clone())
-            .unwrap_or_else(|error| panic!("{id}: input.json resource: {error}"));
+        let change_log: Option<CaseChangeLog> = input
+            .get("changeLog")
+            .map(|log| serde_json::from_value(log.clone()))
+            .transpose()
+            .unwrap_or_else(|error| panic!("{id}: input.json changeLog: {error}"));
+        assert_eq!(
+            change_log.is_some(),
+            case["subject"] == "changeLog",
+            "{id}: input.json changeLog goes with the subject `changeLog` (D249)"
+        );
+        // A change-log case has no resource: the entries table stands in for it.
+        let resource = match &change_log {
+            Some(log) => CaseResource {
+                name: "change-log".into(),
+                table: log.table.clone(),
+                key: "id".into(),
+                label: None,
+                updated_at: None,
+                rest: BTreeMap::new(),
+            },
+            None => serde_json::from_value(input["resource"].clone())
+                .unwrap_or_else(|error| panic!("{id}: input.json resource: {error}")),
+        };
         let scope = input
             .get("scope")
             .map(|scope| serde_json::from_value(scope.clone()))
@@ -6169,6 +6296,7 @@ impl ResourceCase {
             steps,
             notifications,
             palette,
+            change_log,
         }
     }
 
@@ -6346,9 +6474,12 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 Restart::SignInAgain(&sign_in_again)
             },
             signed_media: case.input["media"]["signed"].is_object(),
-            table_page: (case.case["subject"] == "table")
-                .then(|| case.input["table"]["url"].as_str())
-                .flatten(),
+            table_page: match case.case["subject"].as_str() {
+                Some("table") => case.input["table"]["url"].as_str(),
+                // D249: the list URL answers the plain-JSON data call too.
+                Some("changeLog") => case.input["changeLog"]["url"].as_str(),
+                _ => None,
+            },
             remember_device: None,
             device_of: None,
             change_account: None,
@@ -7244,7 +7375,7 @@ mod tests {
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
         // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
         // `signed-media-blocks` (D211), `detail-sections` (D212), `password-change` (D236) and
-        // `column-hidden-stack-child` (XIT-515), `table-export` (D245) and `table-views` (D246), added since with the spec minor they
+        // `column-hidden-stack-child` (XIT-515), `table-export` (D245), `table-views` (D246) and `change-log` (D249), added since with the spec minor they
         // first shipped in (a repin must not move them);
         // the optional
         // `login-throttle` (D178) carries no `since`.
@@ -7263,6 +7394,7 @@ mod tests {
                 | "password-change" => "1.4.0",
                 "column-hidden-stack-child" => "1.5.0",
                 "table-export" | "table-views" => "1.7.0",
+                "change-log" => "1.9.0",
                 _ => "1.0.0",
             };
             assert_eq!(case["since"], since, "{}", entry.path().display());

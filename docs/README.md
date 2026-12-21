@@ -12,6 +12,7 @@
 - [App chrome](guide/app-chrome.md): breadcrumbs, menu activation and badges, document head, error pages, palette search, generators
 - [Sign-in and accounts](guide/auth.md): preset fields, remember tokens, session cookies, phone accounts, two-factor
 - [Files and media](guide/files-and-media.md): media endpoints, signed URLs, uploads
+- [Change log](guide/change-log.md): opt a model in, the list and entry pages, record history (D249)
 - [Testing](guide/testing.md)
 - [Spatie bridges](spatie-packages.md): permission, media, translatable, tags
 - [MCP server with OAuth](guide/mcp.md): adopting the MCP server in an application: tools, hooks, routes, consent and profile pages, custom profile pages, lifecycle, testing

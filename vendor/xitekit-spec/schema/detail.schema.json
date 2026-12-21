@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.8.0/schema/detail.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.9.0/schema/detail.schema.json",
   "title": "Detail",
   "description": "Detail page (`kind: \"detail\"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -239,7 +239,7 @@
     },
     "block": {
       "title": "DetailBlock",
-      "description": "D77: one block, discriminated by `type`. `fields`, `media`, `activity`, `component` and `flow` (D228) are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.",
+      "description": "D77: one block, discriminated by `type`. `fields`, `media`, `activity`, `component`, `flow` (D228) and `changes` (D249) are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.",
       "oneOf": [
         {
           "$ref": "#/$defs/fieldsBlock"
@@ -264,6 +264,9 @@
         },
         {
           "$ref": "#/$defs/flowBlock"
+        },
+        {
+          "$ref": "#/$defs/changesBlock"
         }
       ]
     },
@@ -505,6 +508,177 @@
         }
       },
       "additionalProperties": false
+    },
+    "changesItem": {
+      "title": "DetailChangesItem",
+      "description": "D249 item 10: one changed field, by its name and label. A shown value is `old` (before) and `new` (after); a masked item (a `sensitive` field without the unmask ability, or a secret) carries `masked: true` and neither value.",
+      "type": "object",
+      "required": [
+        "name",
+        "label"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "label": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "old": {
+          "description": "Display text of the value (D249 item 10), or `null` for an empty value, shown as `ui.changes.empty`.",
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new": {
+          "description": "Display text of the value (D249 item 10), or `null` for an empty value, shown as `ui.changes.empty`.",
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "masked": {
+          "const": true
+        }
+      },
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "masked": {
+          "properties": {
+            "old": false,
+            "new": false
+          },
+          "type": "object"
+        }
+      }
+    },
+    "changesBlock": {
+      "title": "DetailChangesBlock",
+      "description": "D249 item 10: the fields one change-log entry changed, for the actor (fields the actor may not see are absent, masked ones carry no value). `created` items have no `old`, `deleted` items no `new`. Items follow the field declaration order; names are unique within the block (`check:schema`). Send it only to renderers pinned on 1.9.0 or later.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "event",
+        "items"
+      ],
+      "properties": {
+        "type": {
+          "const": "changes"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized block title, not empty; without it the block has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "event": {
+          "enum": [
+            "created",
+            "updated",
+            "deleted"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/changesItem"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "created"
+              }
+            },
+            "required": [
+              "event"
+            ],
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "old": false
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "deleted"
+              }
+            },
+            "required": [
+              "event"
+            ],
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "new": false
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      ]
     },
     "componentBlock": {
       "title": "DetailComponentBlock",

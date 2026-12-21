@@ -1,0 +1,91 @@
+{
+  "$v": 1,
+  "changeLog": {
+    "ability": "changelog.view",
+    "causers": {
+      "label": "name",
+      "scope": {
+        "bypass": "users.view_any",
+        "where": [
+          {
+            "actor": "team_id",
+            "column": "team_id"
+          }
+        ]
+      },
+      "table": "users",
+      "type": "user"
+    },
+    "perPage": 4,
+    "subjects": [
+      {
+        "ability": "items.view",
+        "fields": [
+          {
+            "label": "Name",
+            "name": "name"
+          },
+          {
+            "label": "Price",
+            "name": "price",
+            "sensitive": {
+              "unmask": "items.price.unmask"
+            }
+          },
+          {
+            "label": "Note",
+            "name": "note"
+          },
+          {
+            "label": "Internal code",
+            "name": "internal_code",
+            "see": "items.internal.view"
+          },
+          {
+            "label": "API token",
+            "name": "api_token"
+          }
+        ],
+        "scope": {
+          "bypass": "items.view_any",
+          "where": [
+            {
+              "actor": "team_id",
+              "column": "team_id"
+            }
+          ]
+        },
+        "scopeSnapshot": [
+          "team_id"
+        ],
+        "table": "items",
+        "title": "Item",
+        "type": "item"
+      },
+      {
+        "ability": "suppliers.view",
+        "fields": [
+          {
+            "label": "Name",
+            "name": "name"
+          }
+        ],
+        "scope": {
+          "bypass": "suppliers.view_any",
+          "where": [
+            {
+              "actor": "team_id",
+              "column": "team_id"
+            }
+          ]
+        },
+        "table": "suppliers",
+        "title": "Supplier",
+        "type": "supplier"
+      }
+    ],
+    "table": "activity_log",
+    "unregistered": "changelog.view_unregistered",
+    "url": "/change-log"
+  }
+}

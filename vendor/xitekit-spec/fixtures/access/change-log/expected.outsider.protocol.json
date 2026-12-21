@@ -1,0 +1,150 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "page",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-2",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-type",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-subject-outside",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-subject-unregistered",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-origin",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-secret-changed",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-sensitive",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-legacy-secret",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-hidden-only",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-out-of-scope",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-deleted-snapshot",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-deleted-no-snapshot",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-unregistered",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-unknown",
+      "status": 403
+    },
+    {
+      "bodyFile": "expected.outsider.list-after-change.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-change",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.outsider.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "page-after-change",
+      "schema": "table.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-after-change",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.outsider.supplier-after-change.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "supplier-after-change",
+      "schema": "detail.schema.json",
+      "status": 200
+    }
+  ]
+}

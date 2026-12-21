@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "filters": {
+      "subject": "vault:1"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 4,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-at",
+    "total": 0
+  },
+  "rows": []
+}

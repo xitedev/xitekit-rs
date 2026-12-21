@@ -1,0 +1,315 @@
+{
+  "$v": 1,
+  "contract": [
+    "6a.3"
+  ],
+  "description": "D249 item 3: attribute names that are secret by name alone, so a change log never stores their values; anything else is stored unless the declaration or the backend marks it secret.",
+  "id": "change-log-secret/names",
+  "kind": "changeLogSecret",
+  "title": "Secret attribute names",
+  "vectors": [
+    {
+      "expected": true,
+      "input": {
+        "name": "password"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "password_confirmation"
+      },
+      "note": "starts with password"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "passwordHash"
+      },
+      "note": "camelCase is split"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "remember_token"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "api_token"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "apiToken"
+      },
+      "note": "camelCase is split"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "supplier_secret"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "client_secret"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "private_key"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "access_key"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "pin"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "token"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "secret"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "otp_code"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "recovery_codes"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "two_factor_secret"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "twoFactorRecoveryCodes"
+      },
+      "note": "camelCase is split"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "password_salt"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "file_hash"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "name"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "price"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "purchase_price"
+      },
+      "note": "sensitive is the declaration's call, not the name's"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "email"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "keyboard"
+      },
+      "note": "key only as a suffix"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "key"
+      },
+      "note": "the bare name key is not secret"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "tokens_used"
+      },
+      "note": "token only as a whole name or suffix"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "options"
+      },
+      "note": "otp is a prefix, opt is not"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "secretary"
+      },
+      "note": "secret only as a whole name or suffix"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "updated_at"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "team_id"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "pin_code"
+      },
+      "note": "pin as a word"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "userPIN"
+      },
+      "note": "acronym run split"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "APIKey"
+      },
+      "note": "acronym run split before Key"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "APIToken"
+      },
+      "note": "acronym run split before Token"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "api-key"
+      },
+      "note": "other characters become _"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "secret_key_base"
+      },
+      "note": "secret as a word anywhere"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "token_v2"
+      },
+      "note": "token as a word anywhere"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "passcode"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "passwd"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "client_secret_enc"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "db_credentials"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "hash"
+      }
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "salt"
+      }
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "hashtag"
+      },
+      "note": "hash only as a whole word"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "spinner"
+      },
+      "note": "pin only as a whole word"
+    },
+    {
+      "expected": false,
+      "input": {
+        "name": "passport_number"
+      },
+      "note": "pass is no secret word"
+    },
+    {
+      "expected": true,
+      "input": {
+        "name": "cache_key"
+      },
+      "note": "ends with _key: secure by default"
+    }
+  ]
+}

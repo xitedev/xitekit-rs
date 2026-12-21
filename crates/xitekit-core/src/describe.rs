@@ -372,6 +372,13 @@ impl Elements {
                     flow.gate(),
                     Vec::new(),
                 ),
+                DetailBlock::Changes(changes) => self.push(
+                    ElementKind::Block,
+                    path,
+                    block.id(),
+                    changes.gate(),
+                    Vec::new(),
+                ),
             }
         }
         self.commands("buttons", detail.buttons.iter().flatten());

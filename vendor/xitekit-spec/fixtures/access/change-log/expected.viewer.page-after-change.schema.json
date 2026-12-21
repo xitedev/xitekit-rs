@@ -1,0 +1,128 @@
+{
+  "$v": 1,
+  "actions": [],
+  "buttons": {
+    "global": [],
+    "row": []
+  },
+  "columns": [
+    {
+      "format": "datetime",
+      "name": "at",
+      "sortable": true,
+      "title": "Time",
+      "type": "text"
+    },
+    {
+      "name": "event",
+      "title": "Event",
+      "type": "badge"
+    },
+    {
+      "name": "subject",
+      "title": "Record",
+      "type": "text"
+    },
+    {
+      "name": "causer",
+      "title": "By",
+      "type": "text"
+    },
+    {
+      "name": "origin",
+      "title": "Source",
+      "type": "badge"
+    },
+    {
+      "name": "fields",
+      "title": "Changed fields",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/change-log",
+  "filters": [
+    {
+      "name": "type",
+      "options": [
+        {
+          "label": "Supplier",
+          "value": "supplier"
+        }
+      ],
+      "strategy": "exact",
+      "title": "Record type",
+      "type": "select"
+    },
+    {
+      "name": "event",
+      "options": [
+        {
+          "label": "Created",
+          "value": "created"
+        },
+        {
+          "label": "Updated",
+          "value": "updated"
+        },
+        {
+          "label": "Deleted",
+          "value": "deleted"
+        }
+      ],
+      "strategy": "exact",
+      "title": "Event",
+      "type": "select"
+    },
+    {
+      "name": "origin",
+      "options": [
+        {
+          "label": "Interface",
+          "value": "ui"
+        },
+        {
+          "label": "API",
+          "value": "api"
+        },
+        {
+          "label": "MCP",
+          "value": "mcp"
+        },
+        {
+          "label": "Console",
+          "value": "console"
+        },
+        {
+          "label": "Queue",
+          "value": "queue"
+        },
+        {
+          "label": "System",
+          "value": "system"
+        }
+      ],
+      "strategy": "exact",
+      "title": "Source",
+      "type": "select"
+    },
+    {
+      "name": "subject",
+      "strategy": "exact",
+      "title": "Record",
+      "type": "text"
+    }
+  ],
+  "id": "change-log",
+  "kind": "table",
+  "pagination": {
+    "perPage": 4
+  },
+  "selectable": false,
+  "sort": {
+    "allowed": [
+      "at"
+    ],
+    "default": "-at"
+  },
+  "title": "Changes"
+}

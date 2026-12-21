@@ -45,6 +45,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::{Gate, Gated, Permissions, UnresolvedPermission, gate_builders};
+use crate::changes::{ChangesBlock, ChangesOut, ChangesWire};
 use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_icon, is_identifier};
 use crate::dashboard::{Widget, WidgetKind, authorize_widget};
 use crate::detail::{DetailItem, DetailSection, InvalidDetail, check_label, check_plain, invalid};
@@ -77,6 +78,14 @@ pub enum DetailBlock {
     Component(ComponentBlock),
     /// `flow`: a graph of steps (D228).
     Flow(FlowBlock),
+    /// `changes`: the fields one change-log entry changed (D249).
+    Changes(ChangesBlock),
+}
+
+impl From<ChangesBlock> for DetailBlock {
+    fn from(block: ChangesBlock) -> Self {
+        Self::Changes(block)
+    }
 }
 
 impl From<FlowBlock> for DetailBlock {
@@ -126,6 +135,7 @@ impl DetailBlock {
             Self::Activity(block) => &block.id,
             Self::Component(block) => &block.id,
             Self::Flow(block) => &block.id,
+            Self::Changes(block) => &block.id,
         }
     }
 
@@ -139,6 +149,7 @@ impl DetailBlock {
             Self::Activity(block) => block.span,
             Self::Component(block) => block.span,
             Self::Flow(block) => block.span,
+            Self::Changes(block) => block.span,
         }
     }
 
@@ -150,6 +161,7 @@ impl DetailBlock {
             Self::Activity(block) => &block.gate,
             Self::Component(block) => &block.gate,
             Self::Flow(block) => &block.gate,
+            Self::Changes(block) => &block.gate,
         }
     }
 
@@ -181,6 +193,10 @@ impl DetailBlock {
             Self::Flow(mut block) => {
                 block.authorize(permissions);
                 Self::Flow(block)
+            }
+            Self::Changes(mut block) => {
+                block.gate.authorize(permissions);
+                Self::Changes(block)
             }
         }
     }
@@ -240,6 +256,7 @@ impl DetailBlock {
             }
             Self::Component(block) => Some(SentBlock::Component(block)),
             Self::Flow(block) => block.sent()?.map(SentBlock::Flow),
+            Self::Changes(block) => Some(SentBlock::Changes(block)),
         })
     }
 
@@ -252,6 +269,7 @@ impl DetailBlock {
             Self::Activity(block) => SentBlock::Activity(block, block.items.iter().collect()),
             Self::Component(block) => SentBlock::Component(block),
             Self::Flow(block) => SentBlock::Flow(block.as_read()),
+            Self::Changes(block) => SentBlock::Changes(block),
         }
     }
 }
@@ -265,6 +283,7 @@ pub(crate) enum SentBlock<'a> {
     Activity(&'a ActivityBlock, Vec<&'a ActivityEntry>),
     Component(&'a ComponentBlock),
     Flow(SentFlow<'a>),
+    Changes(&'a ChangesBlock),
 }
 
 impl SentBlock<'_> {
@@ -276,6 +295,7 @@ impl SentBlock<'_> {
             Self::Activity(block, _) => &block.id,
             Self::Component(block) => &block.id,
             Self::Flow(flow) => &flow.block.id,
+            Self::Changes(block) => &block.id,
         }
     }
 
@@ -287,6 +307,7 @@ impl SentBlock<'_> {
             Self::Activity(block, _) => block.span,
             Self::Component(block) => block.span,
             Self::Flow(flow) => flow.block.span,
+            Self::Changes(block) => block.span,
         }
     }
 
@@ -301,6 +322,7 @@ impl SentBlock<'_> {
             Self::Activity(block, entries) => block.check(entries),
             Self::Component(block) => block.check(),
             Self::Flow(flow) => flow.check(),
+            Self::Changes(block) => block.check(),
         }
     }
 }
@@ -351,6 +373,7 @@ impl Serialize for SentBlock<'_> {
             }
             .serialize(serializer),
             Self::Flow(flow) => flow.serialize(serializer),
+            Self::Changes(block) => ChangesOut::of(block).serialize(serializer),
         }
     }
 }
@@ -1157,6 +1180,14 @@ impl<'de> Deserialize<'de> for DetailBlock {
                         .map_err(D::Error::custom)?,
                 )
             }
+            "changes" => {
+                map.remove("type");
+                Self::Changes(
+                    body::<ChangesWire, D::Error>(map)?
+                        .into_block()
+                        .map_err(D::Error::custom)?,
+                )
+            }
             "fields" | "media" | "activity" | "component" => {
                 map.remove("type");
                 match block_type.as_str() {
@@ -1232,6 +1263,7 @@ impl<'de> Deserialize<'de> for DetailBlock {
                         "activity",
                         "component",
                         "flow",
+                        "changes",
                     ],
                 ));
             }

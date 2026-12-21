@@ -1,0 +1,180 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "page",
+      "schema": "table.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.list.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.list-page-2.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-2",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.filter-type.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-type",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.filter-subject-outside.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-subject-outside",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.filter-subject-unregistered.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-subject-unregistered",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.filter-origin.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "filter-origin",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-secret-changed.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-secret-changed",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-sensitive.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-sensitive",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-legacy-secret.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-legacy-secret",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-hidden-only.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-hidden-only",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-out-of-scope.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-out-of-scope",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-deleted-snapshot.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-deleted-snapshot",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-deleted-no-snapshot.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-deleted-no-snapshot",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.entry-unregistered.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-unregistered",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-unknown",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.admin.list-after-change.rows.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-change",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.page-after-change.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "page-after-change",
+      "schema": "table.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "entry-after-change",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.admin.supplier-after-change.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "supplier-after-change",
+      "schema": "detail.schema.json",
+      "status": 200
+    }
+  ]
+}

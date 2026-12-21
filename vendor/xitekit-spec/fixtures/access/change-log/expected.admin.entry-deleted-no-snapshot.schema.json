@@ -1,0 +1,72 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "entry",
+      "items": [
+        {
+          "label": "Time",
+          "name": "at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T10:00:00Z"
+          }
+        },
+        {
+          "label": "Event",
+          "name": "event",
+          "value": {
+            "text": "Deleted",
+            "v": "deleted"
+          }
+        },
+        {
+          "label": "Record",
+          "name": "subject",
+          "value": {
+            "text": "Item #5",
+            "v": "item:5"
+          }
+        },
+        {
+          "label": "By",
+          "name": "causer",
+          "value": {
+            "text": "System",
+            "v": null
+          }
+        },
+        {
+          "label": "Source",
+          "name": "origin",
+          "value": {
+            "text": "System",
+            "v": "system"
+          }
+        }
+      ],
+      "title": "Entry",
+      "type": "fields"
+    },
+    {
+      "event": "deleted",
+      "id": "changes",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "old": "Epsilon Kit"
+        }
+      ],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/7",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 7
+  },
+  "title": "Item #5"
+}

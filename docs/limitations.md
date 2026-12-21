@@ -47,3 +47,18 @@ What the crates leave to the application, and the rules the types leave to the s
   connections. Doctor has no `config.trusted-proxies` finding (the adapter cannot read the
   framework's trusted proxies) and no `page.rule` (typed pages refuse rule breaks when built).
   Split writer/reader connections are refused. On MySQL the demo's end-to-end tests are skipped.
+
+- The change log (D249, [`guide/change-log.md`](guide/change-log.md)) does not detect
+  encrypted casts or attributes hidden from serialization by itself: list them in
+  `ChangeLogged::SECRET`. `console` and `queue` origins are set only where the application
+  wraps the command or job in `with_origin` (and carries `current_origin()` into a job it
+  dispatches); otherwise such writes read as `system`. The entry shares the write's
+  transaction only while the activitylog database connection is the default one; with a
+  separate `database_connection` the spatie crate writes after the commit. An update that
+  changes only undeclared non-scalar attributes still writes an entry with no attribute
+  changes. Entry `href`s to the subject's own page and the table export are not built, and the
+  renderer pin that would hold back the `changes` block from an older renderer is not checked.
+  Keys compare as text (`CAST(.. AS TEXT)`), so the record lookups of the list do not use an
+  index on an integer key. The writer bridge is pinned to `spatie-laravel-activitylog`
+  `=0.2.5` until the medialibrary and translatable crates build against
+  `laravel-package-tools` 0.1.10.

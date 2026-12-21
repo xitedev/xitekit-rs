@@ -1,0 +1,111 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "page",
+      "method": "GET",
+      "url": "/change-log"
+    },
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/change-log"
+    },
+    {
+      "id": "list-page-2",
+      "method": "GET",
+      "url": "/change-log?page=2"
+    },
+    {
+      "id": "filter-type",
+      "method": "GET",
+      "url": "/change-log?filter[type]=supplier"
+    },
+    {
+      "id": "filter-subject-outside",
+      "method": "GET",
+      "url": "/change-log?filter[subject]=item:3"
+    },
+    {
+      "id": "filter-subject-unregistered",
+      "method": "GET",
+      "url": "/change-log?filter[subject]=vault:1"
+    },
+    {
+      "id": "filter-origin",
+      "method": "GET",
+      "url": "/change-log?filter[origin]=mcp"
+    },
+    {
+      "id": "entry-secret-changed",
+      "method": "GET",
+      "url": "/change-log/4"
+    },
+    {
+      "id": "entry-sensitive",
+      "method": "GET",
+      "url": "/change-log/12"
+    },
+    {
+      "id": "entry-legacy-secret",
+      "method": "GET",
+      "url": "/change-log/11"
+    },
+    {
+      "id": "entry-hidden-only",
+      "method": "GET",
+      "url": "/change-log/3"
+    },
+    {
+      "id": "entry-out-of-scope",
+      "method": "GET",
+      "url": "/change-log/5"
+    },
+    {
+      "id": "entry-deleted-snapshot",
+      "method": "GET",
+      "url": "/change-log/6"
+    },
+    {
+      "id": "entry-deleted-no-snapshot",
+      "method": "GET",
+      "url": "/change-log/7"
+    },
+    {
+      "id": "entry-unregistered",
+      "method": "GET",
+      "url": "/change-log/9"
+    },
+    {
+      "id": "entry-unknown",
+      "method": "GET",
+      "url": "/change-log/999"
+    },
+    {
+      "becomes": "demoted",
+      "id": "list-after-change",
+      "method": "GET",
+      "url": "/change-log"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "page-after-change",
+      "method": "GET",
+      "url": "/change-log"
+    },
+    {
+      "id": "entry-after-change",
+      "method": "GET",
+      "url": "/change-log/12"
+    },
+    {
+      "id": "supplier-after-change",
+      "method": "GET",
+      "url": "/change-log/10"
+    }
+  ]
+}
