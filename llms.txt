@@ -4,7 +4,7 @@
 > and Inertia: wire types and builders (`xitekit-core`) and laravel-rust glue
 > (`xitekit-laravel-rust`) for the xitekit spec pinned in spec.lock. Version 1.7.2
 > (crates.io: `xitekit-core`, `xitekit-laravel-rust`, facade `xitekit`), on laravel-rust 0.4,
-> conforming to xitekit-spec 1.7.
+> conforming to xitekit-spec 1.9.
 
 ## Start here
 
