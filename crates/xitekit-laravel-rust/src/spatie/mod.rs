@@ -11,3 +11,6 @@ pub mod translatable;
 
 #[cfg(feature = "spatie-tags")]
 pub mod tags;
+
+#[cfg(feature = "spatie-activitylog")]
+pub mod activitylog;

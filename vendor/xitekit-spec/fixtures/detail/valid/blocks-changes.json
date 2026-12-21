@@ -1,0 +1,60 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "entry",
+      "items": [
+        {
+          "label": "Time",
+          "name": "at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T10:00:00Z"
+          }
+        },
+        {
+          "label": "Event",
+          "name": "event",
+          "value": {
+            "text": "Updated",
+            "v": "updated"
+          }
+        }
+      ],
+      "title": "Entry",
+      "type": "fields"
+    },
+    {
+      "event": "updated",
+      "id": "changes",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "new": "Alpha Widget",
+          "old": "Alpha"
+        },
+        {
+          "label": "Note",
+          "name": "note",
+          "new": "Fragile",
+          "old": null
+        },
+        {
+          "label": "Price",
+          "masked": true,
+          "name": "price"
+        }
+      ],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/7",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 7
+  },
+  "title": "Item #3"
+}

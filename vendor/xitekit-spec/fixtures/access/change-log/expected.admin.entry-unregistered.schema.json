@@ -1,0 +1,71 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "entry",
+      "items": [
+        {
+          "label": "Time",
+          "name": "at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T10:20:00Z"
+          }
+        },
+        {
+          "label": "Event",
+          "name": "event",
+          "value": {
+            "text": "Updated",
+            "v": "updated"
+          }
+        },
+        {
+          "label": "Record",
+          "name": "subject",
+          "value": {
+            "text": "vault #1",
+            "v": "vault:1"
+          }
+        },
+        {
+          "label": "By",
+          "name": "causer",
+          "value": {
+            "v": "Admin User"
+          }
+        },
+        {
+          "label": "Source",
+          "name": "origin",
+          "value": {
+            "text": "Interface",
+            "v": "ui"
+          }
+        }
+      ],
+      "title": "Entry",
+      "type": "fields"
+    },
+    {
+      "event": "updated",
+      "id": "changes",
+      "items": [
+        {
+          "label": "code",
+          "masked": true,
+          "name": "code"
+        }
+      ],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/9",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 9
+  },
+  "title": "vault #1"
+}

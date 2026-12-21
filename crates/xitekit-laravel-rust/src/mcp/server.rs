@@ -767,7 +767,11 @@ async fn call<A: McpApp>(
         },
         Ok(_slot) => {
             let ctx = app.context(&session.user, &session.principal, &session.request_id);
-            match app.registry().call(&caller, &name, ctx, args.clone()).await {
+            let call = app.registry().call(&caller, &name, ctx, args.clone());
+            // D249 item 5: the writes of a tool are logged as `mcp`.
+            #[cfg(feature = "change-log")]
+            let call = crate::change_log::with_origin(crate::change_log::Origin::Mcp, call);
+            match call.await {
                 Ok(ran) => Called {
                     value: Ok(ran.value),
                     replayed: ran.replayed,

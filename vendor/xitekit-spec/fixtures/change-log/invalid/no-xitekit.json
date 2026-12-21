@@ -1,0 +1,24 @@
+{
+  "attribute_changes": {
+    "attributes": {
+      "name": "Alpha Widget",
+      "price": "12.50"
+    },
+    "old": {
+      "name": "Alpha",
+      "price": "10.00"
+    }
+  },
+  "batch_uuid": null,
+  "causer_id": 2,
+  "causer_type": "user",
+  "created_at": "2026-12-01T10:00:00Z",
+  "description": "updated",
+  "event": "updated",
+  "id": 7,
+  "log_name": "default",
+  "properties": {},
+  "subject_id": 3,
+  "subject_type": "item",
+  "updated_at": "2026-12-01T10:00:00Z"
+}

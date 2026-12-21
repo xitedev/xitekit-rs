@@ -1,12 +1,29 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.8.0/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.9.0/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (\u00a77): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
-    "$v",
-    "resource"
+    "$v"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "resource"
+      ]
+    },
+    {
+      "description": "D249: a change log case reads its own tables and declares no resource.",
+      "required": [
+        "changeLog"
+      ],
+      "not": {
+        "required": [
+          "resource"
+        ]
+      }
+    }
   ],
   "properties": {
     "$v": {
@@ -83,17 +100,14 @@
       },
       "additionalProperties": false
     },
-    "palette": {
-      "$ref": "#/$defs/palette"
-    },
-    "engine": {
-      "$ref": "#/$defs/engine"
-    },
     "idleSession": {
       "$ref": "#/$defs/idleSession"
     },
     "table": {
       "$ref": "#/$defs/table"
+    },
+    "changeLog": {
+      "$ref": "#/$defs/changeLog"
     }
   },
   "additionalProperties": false,
@@ -493,7 +507,7 @@
     },
     "command": {
       "title": "CaseCommand",
-      "description": "Command with its server policy. `ability` is checked on every call; `rows` must hold for each affected row (per-row policy, \u00a78.3.2); `effect` is the update applied to each allowed row.",
+      "description": "Command with its server policy. `ability` is checked on every call; `rows` must hold for each affected row (per-row policy, §8.3.2); `effect` is the update applied to each allowed row.",
       "type": "object",
       "required": [
         "key",
@@ -672,7 +686,7 @@
           }
         },
         "reorder": {
-          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (\u00a78.3.2).",
+          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2).",
           "type": "object",
           "required": [
             "column",
@@ -969,7 +983,7 @@
               "type": "boolean"
             },
             "filter": {
-              "description": "D150: dependency field name \u2192 the column of the case resource its value must equal. Names exactly the field's `dependsOn`; each dependency is a `text` or `select` field of the form, stored in the column of its own name.",
+              "description": "D150: dependency field name → the column of the case resource its value must equal. Names exactly the field's `dependsOn`; each dependency is a `text` or `select` field of the form, stored in the column of its own name.",
               "type": "object",
               "minProperties": 1,
               "propertyNames": {
@@ -2048,7 +2062,7 @@
     },
     "notifications": {
       "title": "CaseNotifications",
-      "description": "D104: the notifications inbox of `GET /_xk/notifications` (\u00a78.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).",
+      "description": "D104: the notifications inbox of `GET /_xk/notifications` (§8.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).",
       "type": "object",
       "required": [
         "table",
@@ -2373,6 +2387,147 @@
         "login": {
           "description": "The sign-in page an ended session's page visit is redirected to.",
           "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "changeLog": {
+      "title": "CaseChangeLog",
+      "description": "D249: the change log of `subject: \"changeLog\"`. Entries come from `table`, a table in the `activity_log` layout (`change-log.schema.json`, with `attribute_changes` and `properties` as JSON text). `url` is the list page and its plain-JSON data call; `{url}/{id}` is the entry page. `ability` opens both; `unregistered` shows entries of types the registry does not list, and entries of deleted records without a matching snapshot. `causers` is the user store a causer is shown from. `subjects` is the registry, in order.",
+      "type": "object",
+      "required": [
+        "url",
+        "ability",
+        "table",
+        "causers",
+        "subjects"
+      ],
+      "properties": {
+        "url": {
+          "description": "The list page, a local path without query; the data call is the plain-JSON `GET` of it.",
+          "type": "string",
+          "pattern": "^/[a-z0-9/_-]*[a-z0-9]$"
+        },
+        "ability": {
+          "$ref": "#/$defs/ability"
+        },
+        "unregistered": {
+          "$ref": "#/$defs/ability"
+        },
+        "perPage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "causers": {
+          "type": "object",
+          "required": [
+            "type",
+            "table",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "table": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "label": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "scope": {
+              "$ref": "#/$defs/scope"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Users whose `causer_type` is `type`, read from `table` by `id`; shown by `label` to an actor whose `scope` reaches the user, otherwise as someone."
+        },
+        "subjects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "table",
+              "ability",
+              "fields"
+            ],
+            "properties": {
+              "type": {
+                "description": "The morph name.",
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "table": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "ability": {
+                "$ref": "#/$defs/ability"
+              },
+              "scope": {
+                "$ref": "#/$defs/scope"
+              },
+              "scopeSnapshot": {
+                "description": "Scope columns stored in `properties.xitekit.scope` (D249 item 6); each must be a `where` column of `scope`.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/name"
+                }
+              },
+              "fields": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "label"
+                  ],
+                  "properties": {
+                    "name": {
+                      "$ref": "common.schema.json#/$defs/name"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "see": {
+                      "$ref": "#/$defs/ability"
+                    },
+                    "sensitive": {
+                      "type": "object",
+                      "required": [
+                        "unmask"
+                      ],
+                      "properties": {
+                        "unmask": {
+                          "$ref": "#/$defs/ability"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "secret": {
+                      "description": "Declared secret (D249 item 3); a name secret by `changeLogSecret` is secret without it.",
+                      "const": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

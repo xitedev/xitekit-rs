@@ -4464,6 +4464,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "spatie-laravel-activitylog"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9443ea4b0613b2416648a38773acd6f47bed7ff9f1af8eed9e74c791c94fc11"
+dependencies = [
+ "laravel-rust",
+ "regex",
+ "serde",
+ "serde_json",
+ "spatie-laravel-package-tools",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "spatie-laravel-medialibrary"
 version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5726,6 +5741,7 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.3",
+ "spatie-laravel-activitylog",
  "spatie-laravel-medialibrary",
  "spatie-laravel-permission",
  "spatie-laravel-tags",

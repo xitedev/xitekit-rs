@@ -1,0 +1,158 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "viewer",
+    "auditor",
+    "outsider"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "6a.3",
+    "8.1"
+  ],
+  "description": "D249: the change log shows an actor only the entries of registered types the actor may read, of records inside its scope (deleted ones through the stored scope snapshot or the bypass), with only declared fields it may see; sensitive fields without the unmask ability and secrets are masked items, an update of hidden fields only is absent, an unregistered type or a deleted record without a matching snapshot needs the unregistered ability, a causer of another team is someone, a value stored under a secret name is never shown, page size and totals count only visible entries, every hidden entry is the same 404 as an unknown id, a type filter outside the actor's options is a 422, an actor with the unregistered ability but no bypass sees deleted records without a snapshot and unregistered types only as masked entries and never a record outside its scope, an actor without the change log ability gets 403, and an access change applies to the next call.",
+  "id": "access/change-log",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "viewer",
+        "auditor",
+        "outsider"
+      ],
+      "reason": "a value stored under a secret name (written by older code) is never shown",
+      "values": [
+        "tok-legacy-0000-secret"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "viewer",
+        "auditor",
+        "outsider"
+      ],
+      "reason": "never an email of a causer",
+      "values": [
+        "admin@example.com",
+        "manager@example.com",
+        "other.lead@example.net"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "viewer"
+      ],
+      "reason": "hidden field values",
+      "values": [
+        "AC-0001",
+        "AC-0002"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "viewer"
+      ],
+      "reason": "sensitive values without the unmask ability",
+      "values": [
+        "10.00",
+        "12.50",
+        "5.00",
+        "6.00"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "viewer"
+      ],
+      "reason": "entries outside the scope, of deleted records without a matching snapshot, and of an unregistered type",
+      "values": [
+        "Gamma Tool",
+        "Zeta Box",
+        "Epsilon Kit",
+        "V-123-sealed",
+        "V-456-sealed"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "viewer"
+      ],
+      "reason": "a causer of another team is shown only as someone",
+      "values": [
+        "Other Lead"
+      ]
+    },
+    {
+      "actors": [
+        "viewer"
+      ],
+      "reason": "entries of a type the actor may not read (until the access change grants it)",
+      "steps": [
+        "page",
+        "list",
+        "list-page-2",
+        "filter-type",
+        "filter-subject-outside",
+        "filter-subject-unregistered",
+        "filter-origin",
+        "entry-secret-changed",
+        "entry-sensitive",
+        "entry-legacy-secret",
+        "entry-hidden-only",
+        "entry-out-of-scope",
+        "entry-deleted-snapshot",
+        "entry-deleted-no-snapshot",
+        "entry-unregistered",
+        "entry-unknown"
+      ],
+      "values": [
+        "Acme Supply"
+      ]
+    },
+    {
+      "actors": [
+        "outsider"
+      ],
+      "reason": "no change log ability, and after the change no item ability",
+      "values": [
+        "Alpha Widget",
+        "Beta Gadget",
+        "Fragile",
+        "Handle with care",
+        "Delta Part"
+      ]
+    },
+    {
+      "actors": [
+        "auditor"
+      ],
+      "reason": "the unregistered ability shows a deleted record's entry masked and an unregistered type masked, never their values, and never a record outside the scope",
+      "values": [
+        "Gamma Tool",
+        "Zeta Box",
+        "Epsilon Kit",
+        "V-123-sealed",
+        "V-456-sealed",
+        "AC-0001",
+        "AC-0002",
+        "10.00",
+        "12.50",
+        "Other Lead"
+      ]
+    }
+  ],
+  "since": "1.9.0",
+  "subject": "changeLog",
+  "title": "The change log shows only what the actor may see now"
+}

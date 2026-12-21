@@ -47,6 +47,7 @@
 mod access;
 pub mod auth;
 mod breadcrumbs;
+mod changes;
 mod chart;
 mod column;
 mod command;
@@ -104,6 +105,10 @@ pub use access::{Permissions, UnresolvedPermission};
 pub use breadcrumbs::{
     BreadcrumbError, Breadcrumbs, MAX_BREADCRUMB_CALLS, MAX_BREADCRUMB_DEPTH, MAX_BREADCRUMB_TITLE,
     MAX_BREADCRUMBS, RouteParams, Trail,
+};
+pub use changes::{
+    ChangeEvent, ChangeItem, ChangesBlock, MAX_CHANGE_ITEMS, MAX_CHANGE_TEXT, canonical_json,
+    change_log_secret, change_log_text,
 };
 pub use chart::{
     ChartData, ChartHeight, ChartKind, ChartPoint, ChartSeries, ChartSource, ChartValue,
@@ -284,4 +289,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "1.8.0";
+pub const SPEC_VERSION: &str = "1.9.0";

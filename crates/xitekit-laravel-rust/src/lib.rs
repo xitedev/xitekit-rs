@@ -90,6 +90,8 @@ use serde_json::Value;
 mod activity;
 mod answer;
 mod button;
+#[cfg(feature = "change-log")]
+pub mod change_log;
 mod cursor;
 #[cfg(feature = "dev-mcp")]
 pub mod dev_mcp;
@@ -119,7 +121,8 @@ pub mod social;
     feature = "spatie-permission",
     feature = "spatie-media",
     feature = "spatie-translatable",
-    feature = "spatie-tags"
+    feature = "spatie-tags",
+    feature = "spatie-activitylog"
 ))]
 pub mod spatie;
 pub mod two_factor;

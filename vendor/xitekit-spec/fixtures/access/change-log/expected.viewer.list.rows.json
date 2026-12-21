@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 2,
+    "page": 1,
+    "perPage": 4,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-at",
+    "total": 6
+  },
+  "rows": [
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T10:50:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Updated",
+          "v": "updated"
+        },
+        "fields": {
+          "v": [
+            "Price",
+            "Note"
+          ]
+        },
+        "origin": {
+          "text": "Interface",
+          "v": "ui"
+        },
+        "subject": {
+          "text": "Item #2",
+          "v": "item:2"
+        }
+      },
+      "key": 12
+    },
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T10:40:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Created",
+          "v": "created"
+        },
+        "fields": {
+          "v": [
+            "Name",
+            "Price",
+            "API token"
+          ]
+        },
+        "origin": {
+          "text": "Interface",
+          "v": "ui"
+        },
+        "subject": {
+          "text": "Item #2",
+          "v": "item:2"
+        }
+      },
+      "key": 11
+    },
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T09:50:00Z"
+        },
+        "causer": {
+          "v": "Manager User"
+        },
+        "event": {
+          "text": "Deleted",
+          "v": "deleted"
+        },
+        "fields": {
+          "v": [
+            "Name"
+          ]
+        },
+        "origin": {
+          "text": "Console",
+          "v": "console"
+        },
+        "subject": {
+          "text": "Item #4",
+          "v": "item:4"
+        }
+      },
+      "key": 6
+    },
+    {
+      "cells": {
+        "at": {
+          "format": "datetime",
+          "v": "2026-12-01T09:30:00Z"
+        },
+        "causer": {
+          "text": "Someone",
+          "v": null
+        },
+        "event": {
+          "text": "Updated",
+          "v": "updated"
+        },
+        "fields": {
+          "v": [
+            "Note",
+            "API token"
+          ]
+        },
+        "origin": {
+          "text": "MCP",
+          "v": "mcp"
+        },
+        "subject": {
+          "text": "Item #1",
+          "v": "item:1"
+        }
+      },
+      "key": 4
+    }
+  ]
+}

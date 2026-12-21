@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "event": "restored",
+      "id": "changes",
+      "items": [],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/7",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 7
+  },
+  "title": "Item #3"
+}

@@ -12,7 +12,7 @@ The case DSL is the format of the conformance cases under `fixtures/` (D126, D13
 | File | Schema | Holds |
 | --- | --- | --- |
 | `case.json` | `schema/case.schema.json` | the manifest: `id`, `kind`, `subject`, actors, `clock`, `session`, `leaks`, `since`; for vector kinds, the vectors |
-| `input.json` | `schema/case-input.schema.json` | what the backend declares: resource and scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime |
+| `input.json` | `schema/case-input.schema.json` | what the backend declares: resource and scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime, change log |
 | `actor.json` | `schema/case-actors.schema.json` | the actors: id, abilities, roles, attributes, credentials and two-factor material |
 | `seed.sql` | — | the synthetic rows; `check:cases` runs them on SQLite, so keep them portable SQL |
 | `request.json` | `schema/case-request.schema.json` | the ordered steps one actor sends, and `vars` |
@@ -39,7 +39,7 @@ Before running, the runner validates every case file against its schema (closed 
 ### Test adapter (the backend side)
 
 - **Seed.** Load `seed.sql` into a fresh database per case and actor, and map `input.json` onto the backend's declarations:
-  - resource, scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime;
+  - resource, scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime, change log (D249);
   - throttles and the remember-device lifetime;
   - activity and palette cursor lifetimes (`cursorMinutes`) and the idle session lifetime (`idleSession`, D161); without `idleSession`, keep every login session alive across the case's gaps.
 

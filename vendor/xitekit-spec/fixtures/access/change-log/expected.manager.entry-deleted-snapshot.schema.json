@@ -1,0 +1,71 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "entry",
+      "items": [
+        {
+          "label": "Time",
+          "name": "at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T09:50:00Z"
+          }
+        },
+        {
+          "label": "Event",
+          "name": "event",
+          "value": {
+            "text": "Deleted",
+            "v": "deleted"
+          }
+        },
+        {
+          "label": "Record",
+          "name": "subject",
+          "value": {
+            "text": "Item #4",
+            "v": "item:4"
+          }
+        },
+        {
+          "label": "By",
+          "name": "causer",
+          "value": {
+            "v": "Manager User"
+          }
+        },
+        {
+          "label": "Source",
+          "name": "origin",
+          "value": {
+            "text": "Console",
+            "v": "console"
+          }
+        }
+      ],
+      "title": "Entry",
+      "type": "fields"
+    },
+    {
+      "event": "deleted",
+      "id": "changes",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "old": "Delta Part"
+        }
+      ],
+      "title": "Changes",
+      "type": "changes"
+    }
+  ],
+  "endpoint": "/_xk/change-log/6",
+  "id": "change-log.show",
+  "kind": "detail",
+  "model": {
+    "key": 6
+  },
+  "title": "Item #4"
+}
