@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-Conforms to xitekit-spec 1.9.0 (D248, D249). Additive.
+## [1.7.2] - 2026-12-21
+
+Conforms to xitekit-spec 1.9.0 (pinned at 952394d, D248, D249). Additive. A patch by the version policy (`docs/compatibility.md`): laravel-rust is still 0.4.
 
 - Feature (XIT-570): typed column references. `xitekit_core::ColumnRef` (strings, `String`, `Cow<str>`, `Box<str>`, `char`) is the parameter of every column, field, filter, sort-key, row-cell, detail-item and form-value name (it was `impl Into<String>`; every string call compiles unchanged, and a reference to any `ColumnRef` is one too; a generic helper that forwards `impl Into<String>` to these constructors needs the bound `impl ColumnRef` instead). Also the filter name of `Column::filterable_by`, the allowed sort keys of `Table::sort`, `FormStep::new` field names and `Cell::quick_filter`/`CellFilter::new`. Core feature `laravel-rust-columns` (optional `laravel-rust-database` 0.4 dependency, switched on by the adapter's `typed`) makes a laravel-rust model column (`Post::title`) a `ColumnRef`: its database name on the wire. Adapter feature `typed` (on in the facade's `laravel-rust` feature, which therefore enables `laravel-rust/database`): `typed::{Column, Field, Filter}` constructors over model columns (`Field::datetime` for date-and-time columns) that check the field type (`MoneyValue`, `NumberValue`, `BooleanValue`, `DateValue`, `DatetimeValue`, `TimeValue`, `DateLike`, each with a readable `on_unimplemented` message) and return the core builders. The demo's models table and category form name their columns through models. Docs: `docs/guide/tables.md` and `forms.md`, "Typed column references".
 - Repin xitekit-spec 1.9.0 (XIT-573); `xitekit_core::SPEC_VERSION` is `1.9.0`.
