@@ -171,16 +171,9 @@ fn public_document(document: Value) -> Response {
     response
 }
 
-/// The throttle key of `ip`: an IPv6 address by its /64.
-fn failure_key(ip: std::net::IpAddr) -> String {
-    let address = match ip {
-        std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => {
-            let s = v6.segments();
-            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
-        }
-        other => other.to_canonical().to_string(),
-    };
-    format!("xkmcp:oauth-failed:{address}")
+/// The throttle key of the client: its IPv4 address or IPv6 `/64` network.
+fn failure_key(request: &Request) -> String {
+    format!("xkmcp:oauth-failed:{}", request.ip_network())
 }
 
 /// Counts a refused request of the address behind `key`.
@@ -226,7 +219,7 @@ impl<A: McpApp> McpServer<A> {
     ///
     /// A database error.
     pub async fn oauth_token(&self, request: Request) -> laravel::Result<Response> {
-        let key = failure_key(request.ip());
+        let key = failure_key(&request);
         let (form, client) = match self.back_channel(request, &key).await? {
             Ok(found) => found,
             Err(response) => return Ok(response),
@@ -288,7 +281,7 @@ impl<A: McpApp> McpServer<A> {
     ///
     /// A database error.
     pub async fn oauth_revoke(&self, request: Request) -> laravel::Result<Response> {
-        let key = failure_key(request.ip());
+        let key = failure_key(&request);
         let (form, client) = match self.back_channel(request, &key).await? {
             Ok(found) => found,
             Err(response) => return Ok(response),

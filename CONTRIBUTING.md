@@ -44,7 +44,7 @@ bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (
 The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` when a maintainer starts it
 (`workflow_dispatch`, [`docs/ci.md`](docs/ci.md)). It is informational (`continue-on-error`): it patches crates.io's
 laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
-red canary means the next 0.4.x release would break these crates, not that the change
+red canary means the next 0.5.x release would break these crates, not that the change
 did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
 patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
 
@@ -53,14 +53,14 @@ patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/
 
 Notes:
 
-- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.4 and the contract differ.
+- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.5 and the contract differ.
 - [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
 
 ## Versions
 
-The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3, 1.7 with 0.4); a change
+The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3, 1.7 with 0.4, 1.8 with 0.5); a change
 of xitekit-rs alone bumps the patch. 1.2 to 1.6 went out on laravel-rust 0.3 by mistake and stay
-as they are; 1.7.0 brought laravel-rust 0.4, and 1.7.x follows it. Details and
+as they are; 1.7.0 brought laravel-rust 0.4, and 1.8.0 brings 0.5. Details and
 the table of releases: [`docs/compatibility.md`](docs/compatibility.md), "Version policy".
 
 ## Code

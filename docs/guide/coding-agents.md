@@ -60,7 +60,7 @@ impl DevMcpApp for Pages {
 
 ## What a page run needs
 
-`describe-page`, `page-schema` and `doctor` with `as` run the real GET handler in-process as that user, with the application's middleware, scope and policies. laravel-rust 0.4 starts every request outside the caller's transaction, so the server cannot roll back what a handler writes. It runs pages only while:
+`describe-page`, `page-schema` and `doctor` with `as` run the real GET handler in-process as that user, with the application's middleware, scope and policies. laravel-rust 0.5 starts every request outside the caller's transaction, so the server cannot roll back what a handler writes. It runs pages only while:
 
 - every connection the application configures is **read-only** for its process, checked before every call: SQLite `?mode=ro`; PostgreSQL `?options=-c%20default_transaction_read_only%3Don`; MySQL and MariaDB a session that starts read-only on every pooled connection, set with `ConnectionConfig::initialize("SET SESSION TRANSACTION READ ONLY")` (or a pool of one connection, `DB_MAX_CONNECTIONS=1`), since their read-only setting belongs to one session. A connection with a separate writer or readers (`DB_WRITE_URL`, `DB_READ_HOSTS`) is refused, because the probe's read never reaches the writer;
 - the default cache store is `memory` or `discard`, and the session driver `memory` or `cookie` (`CACHE_STORE`, `SESSION_DRIVER`).

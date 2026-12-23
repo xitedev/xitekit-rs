@@ -139,7 +139,7 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         max,
         laravel::time::SignedDuration::from_secs(seconds.into()),
     );
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let key = format!("login:{}|{}", login.email, login.request().ip_network());
     #[cfg(test)]
     let checked_later = options.password_before_limit
         && auth
@@ -218,7 +218,7 @@ pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response>
     // Per IP, never per email: the limit must not tell accounts apart (D26, D107).
     if crate::DemoOptions::current().await?.submit_limits {
         let limit = Limit::per_minute(5);
-        let key = format!("register:{}", form.request().ip());
+        let key = format!("register:{}", form.request().ip_network());
         rate_limit::check(&key, limit).await??;
         rate_limit::hit(&key, limit).await?;
     }
@@ -431,7 +431,7 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
     let key = format!(
         "reset:{}|{}",
         form.email.to_lowercase(),
-        form.request().ip()
+        form.request().ip_network()
     );
     if options.submit_limits {
         rate_limit::check(&key, limit).await??;

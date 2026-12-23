@@ -232,7 +232,7 @@ impl<A: McpApp> McpServer<A> {
             }
             Auth::Refused => {
                 tracing::warn!(target: "xitekit::mcp", ip = %request.ip(), "MCP bearer token refused");
-                return Ok(match failed_authentication(request.ip()).await {
+                return Ok(match failed_authentication(&request.ip_network()).await {
                     Some(retry_after) => too_many(retry_after),
                     None => self.unauthorized(true),
                 });
@@ -481,20 +481,10 @@ async fn refuse_step_up<A: McpApp>(
     wait
 }
 
-/// Counts a refused bearer token of `ip` (IPv6 by its /64); the wait once the address is
+/// Counts a refused bearer token of `network` (an IPv4 address or IPv6 `/64`); the wait once it is
 /// over [`FAILED_AUTH_PER_MINUTE`].
-async fn failed_authentication(ip: std::net::IpAddr) -> Option<u64> {
-    let address = match ip {
-        std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => {
-            let segments = v6.segments();
-            format!(
-                "{:x}:{:x}:{:x}:{:x}::/64",
-                segments[0], segments[1], segments[2], segments[3]
-            )
-        }
-        other => other.to_canonical().to_string(),
-    };
-    let key = format!("xkmcp:auth-failed:{address}");
+async fn failed_authentication(network: &str) -> Option<u64> {
+    let key = format!("xkmcp:auth-failed:{network}");
     match rate_limit::attempt(&key, Limit::per_minute(FAILED_AUTH_PER_MINUTE)).await {
         Ok(Ok(_)) => None,
         Ok(Err(throttled)) => Some(throttled.retry_after().as_secs().max(1)),

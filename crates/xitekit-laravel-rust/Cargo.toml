@@ -1,6 +1,6 @@
 [package]
 name = "xitekit-laravel-rust"
-description = "Render xitekit pages as Inertia responses on laravel-rust 0.4, with spec error responses."
+description = "Render xitekit pages as Inertia responses on laravel-rust 0.5, with spec error responses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

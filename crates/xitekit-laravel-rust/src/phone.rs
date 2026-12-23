@@ -915,7 +915,7 @@ where
                 (oldest + HOUR_SECONDS - now).max(1),
             )));
         }
-        let key = format!("xk_otp:client:{}", number_key(&request.ip().to_string())?);
+        let key = format!("xk_otp:client:{}", number_key(&request.ip_network())?);
         let count = cache::increment_or_add(&key, 1, HOUR_SECONDS.seconds()).await?;
         if count > self.limits.requests_per_client {
             return Ok(Some(throttled(request, HOUR_SECONDS)));

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+On laravel-rust 0.5 (XIT-579). The next release is 1.8.0: the minor follows laravel-rust's (`docs/compatibility.md`).
+
+- Build (XIT-579): `laravel-rust = "0.5"` and `laravel-rust-database = "0.5"` (core feature `laravel-rust-columns`); Cargo.lock on 0.5.0. The spatie crates already accept it (`>=0.3, <1.0`). laravel-rust 0.5's breaking changes (a dispatch returns `Option<JobId>`, `retry_on_lost_connection` removed, `config::app::App` gains `locale` and `fallback_locale`) touch none of these crates.
+- Behaviour (XIT-579): every throttle key built from the client's address now uses laravel-rust's `Request::ip_network()` (the IPv4 address, or the IPv6 `/64` network), as laravel-rust 0.5 does for guests and logins: the phone code limit per client (`xk_otp:client:`) and the social sign-in start, callback and failure limits (`xksoc:`) counted each IPv6 address apart before, so a client could rotate addresses inside its `/64`. The MCP bearer and OAuth failure keys already counted by `/64`; they now use the same helper, so their keys change spelling (`2001:db8::/64` instead of `2001:db8:0:0::/64`) and running counters start over once on upgrade.
+- Gaps 22 to 24 (`docs/laravel-rust-gaps.md`) still hold on 0.5; their workarounds and tests are unchanged.
+- Demo (XIT-579): its sign-in, sign-up and reset limits key by `ip_network()` too; `tests/mcp.rs` pins that failed bearer tokens from one IPv6 `/64` share a counter and another `/64` does not.
+
+### Behaviour to adopt
+
+- laravel-rust 0.5 retries a query once on a new connection when the connection drops, outside transactions only, writes included. The adapter's single-row writes outside a transaction (consent spend, token and client updates) fail closed when replayed: a retried committed `UPDATE` matches no row and answers as expired or changed. Application writes that must not repeat belong in a transaction or behind a unique index.
+- Applications move to laravel-rust 0.5 together with this release (one laravel-rust in the build). laravel-rust 0.5 adds localization (`lang::get!`, `APP_LOCALE`, `APP_FALLBACK_LOCALE`); pass `lang::locale()` to `SharedProps::app` once an application translates.
+
 ## [1.7.3] - 2026-12-21
 
 Fixed: the facade with its `laravel-rust` feature did not compile on its own (the 1.7.2 release check failed; 1.7.2 was never published). Since XIT-570 that feature enables the adapter's `typed`, which enables `laravel-rust/database`, and laravel-rust-database 0.4 does not compile without a driver. New features `database-sqlite`, `database-postgres` and `database-mysql` on the facade (and `database-sqlite` on `xitekit-laravel-rust`) enable the matching laravel-rust driver; none is a default, so `--all-features` (docs.rs) builds, and an application that uses `laravel-rust` picks one, or keeps enabling a driver on laravel-rust itself. CI now runs `cargo check -p xitekit --all-features --locked`. Behaviour to adopt: a facade consumer of `laravel-rust` without a driver of its own adds a `database-*` feature.
