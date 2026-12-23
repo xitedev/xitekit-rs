@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-On laravel-rust 0.5 (XIT-579). The next release is 1.8.0: the minor follows laravel-rust's (`docs/compatibility.md`).
+## [1.8.0] - 2026-12-23
+
+On laravel-rust 0.5 (XIT-579); conforms to xitekit-spec 1.9.0 as 1.7.3. A minor by the version policy: the minor follows laravel-rust's (`docs/compatibility.md`).
 
 - Build (XIT-579): `laravel-rust = "0.5"` and `laravel-rust-database = "0.5"` (core feature `laravel-rust-columns`); Cargo.lock on 0.5.0. The spatie crates already accept it (`>=0.3, <1.0`). laravel-rust 0.5's breaking changes (a dispatch returns `Option<JobId>`, `retry_on_lost_connection` removed, `config::app::App` gains `locale` and `fallback_locale`) touch none of these crates.
 - Behaviour (XIT-579): every throttle key built from the client's address now uses laravel-rust's `Request::ip_network()` (the IPv4 address, or the IPv6 `/64` network), as laravel-rust 0.5 does for guests and logins: the phone code limit per client (`xk_otp:client:`) and the social sign-in start, callback and failure limits (`xksoc:`) counted each IPv6 address apart before, so a client could rotate addresses inside its `/64`. The MCP bearer and OAuth failure keys already counted by `/64`; they now use the same helper, so their keys change spelling (`2001:db8::/64` instead of `2001:db8:0:0::/64`) and running counters start over once on upgrade.
