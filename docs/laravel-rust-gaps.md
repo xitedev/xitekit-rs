@@ -594,7 +594,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   rolled back. laravel-rust 0.5 builds a new `Context` for every request, with no transaction,
   so the handler's queries take another pool connection: on SQLite they wait on the caller's
   write lock ("database is locked"), and on Postgres or MySQL they would commit.
-- **Evidence.** laravel-rust 0.4 `kernel.rs` (`Context::new` per request, `transaction: None`); on 0.5 the same in `laravel-rust-core-0.5.0/src/context/mod.rs`.
+- **Evidence.** `laravel-rust-core-0.5.0/src/context/mod.rs:760,778` (a new `Context` per request, `transaction: None`; on 0.4 the same in its `kernel.rs`).
 - **Here.** Worked around (XIT-565, RS-157): the page tools run only while every connection the
   application names is read-only for the process (Postgres `transaction_read_only`, MySQL
   `@@session.transaction_read_only`, MariaDB `@@session.tx_read_only`, both only when every

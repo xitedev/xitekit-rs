@@ -301,9 +301,21 @@ impl Harness {
     }
 
     async fn rpc(&self, token: Option<&str>, method: &str, params: Value) -> TestResponse {
+        self.rpc_from(std::net::Ipv4Addr::LOCALHOST.into(), token, method, params)
+            .await
+    }
+
+    async fn rpc_from(
+        &self,
+        ip: std::net::IpAddr,
+        token: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> TestResponse {
         let mut request = self
             .app
             .post("/mcp")
+            .with_ip(ip)
             .json(json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", "2025-06-18");
@@ -1622,6 +1634,27 @@ async fn refused_requests_from_one_address_are_throttled() {
     )
     .await
     .assert_status(429);
+}
+
+#[laravel::test]
+async fn failed_authentications_count_an_ipv6_network_together() {
+    let h = harness().await;
+    let bogus = format!("xkmcp_pat_{}", "C".repeat(43));
+    for host in 0..30u16 {
+        let ip = std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, host + 1);
+        h.rpc_from(ip.into(), Some(&bogus), "tools/list", json!({}))
+            .await
+            .assert_status(401);
+    }
+    // Another address of the same /64 is over the limit; another /64 is not.
+    let same = std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0xffff, 0, 0, 9);
+    h.rpc_from(same.into(), Some(&bogus), "tools/list", json!({}))
+        .await
+        .assert_status(429);
+    let other = std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 2, 0, 0, 0, 1);
+    h.rpc_from(other.into(), Some(&bogus), "tools/list", json!({}))
+        .await
+        .assert_status(401);
 }
 
 #[laravel::test]
