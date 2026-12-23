@@ -1,7 +1,7 @@
 //! One page run as a user (D248 item 4): a GET in-process on read-only database connections,
 //! with the outbound subsystems faked, and the page the handler rendered.
 //!
-//! laravel-rust 0.4 starts every request in a context of its own, outside any transaction of
+//! laravel-rust 0.5 starts every request in a context of its own, outside any transaction of
 //! the caller (`Context::new` in its kernel), so a transaction the server opens cannot hold the
 //! handler's writes. The server therefore runs pages only while every connection the
 //! application uses is read-only for its process (a probe per call), and only with cache and

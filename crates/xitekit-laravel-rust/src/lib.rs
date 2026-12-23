@@ -1478,7 +1478,7 @@ pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
 /// Register `419` for a missing or stale CSRF token (the spec's security model: session and
 /// CSRF answer `401` and `419`, which a renderer hands to the app's session-expiry handling).
 ///
-/// laravel-rust 0.4 answers its `TokenMismatch` with `403` and `X-CSRF-Error: token-mismatch`;
+/// laravel-rust 0.5 answers its `TokenMismatch` with `403` and `X-CSRF-Error: token-mismatch`;
 /// a `403` would read as a refused ability. This sets the status of that error type only: the
 /// JSON `message` and the header stay, other `403`s are untouched; a later
 /// `errors.status::<TokenMismatch>(..)` of the application wins. `PreventRequestForgery::origin_only`
@@ -2199,7 +2199,7 @@ fn render_page_form_error(
 }
 
 /// The session key under which laravel-rust's `Authenticate` remembers the page a guest asked
-/// for (Laravel's `url.intended`; `laravel-rust-http-0.4.0/src/auth/mod.rs:164`).
+/// for (Laravel's `url.intended`; `laravel-rust-http-0.5.0/src/auth/mod.rs:164`).
 const INTENDED: &str = "url.intended";
 
 /// Where to send a user after an auth step: the page they asked for before being sent to log
@@ -2382,7 +2382,7 @@ fn is_xitekit_component(page: &Value) -> bool {
 /// Middleware that keeps laravel-rust's `head` prop off xitekit pages, so they follow
 /// `page.schema.json`, whose `props` are closed (`docs/laravel-rust-gaps.md`, gap 8).
 ///
-/// laravel-rust 0.4 shares the document head (the `<title>` tags) as the lazy Inertia prop
+/// laravel-rust 0.5 shares the document head (the `<title>` tags) as the lazy Inertia prop
 /// `head` on every full visit, and on a partial reload that asks for it. It can be renamed but
 /// not switched off. This middleware removes that prop from the page object of every page
 /// whose component is `Xitekit` ([`xitekit_core::XITEKIT_COMPONENT`]) or the error page

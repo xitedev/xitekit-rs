@@ -1,4 +1,4 @@
-//! The adapter against laravel-rust 0.4 itself: requests go through the framework's middleware,
+//! The adapter against laravel-rust 0.5 itself: requests go through the framework's middleware,
 //! routing and error handling with its testing helpers, without a server.
 
 #[path = "../../xitekit-core/tests/support/mod.rs"]

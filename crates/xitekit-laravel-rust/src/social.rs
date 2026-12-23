@@ -1557,8 +1557,10 @@ async fn over_limit(key: &str, limit: i64) -> laravel::Result<Option<u64>> {
     ))
 }
 
+/// The client's IPv4 address or IPv6 `/64` network: one bucket per network, as laravel-rust
+/// 0.5 counts guests and logins.
 fn address(request: &Request) -> String {
-    request.ip().to_string()
+    request.ip_network()
 }
 
 fn log_refusal(provider: &str, reason: RefusalReason, detail: &str) {
