@@ -1328,7 +1328,7 @@ where
                 .with_errors(
                     InvalidInput::new()
                         .for_form("default")
-                        .with("email", CHALLENGE_EXPIRED),
+                        .with("email", crate::tr(CHALLENGE_EXPIRED)),
                 )
                 .into_response()
         } else {
@@ -1427,7 +1427,7 @@ where
                 self.after_failure(request, &id, tries).await?;
                 return Err(crate::invalid(&xitekit_core::validation_error(
                     "code",
-                    CODE_REQUIRED,
+                    crate::tr(CODE_REQUIRED),
                 )));
             }
         };
@@ -1500,14 +1500,14 @@ where
                     .with_errors(
                         InvalidInput::new()
                             .for_form("default")
-                            .with("email", CHALLENGE_EXPIRED),
+                            .with("email", crate::tr(CHALLENGE_EXPIRED)),
                     )
                     .into_response(),
             ));
         }
         Err(crate::invalid(&xitekit_core::validation_error(
             "code",
-            CHALLENGE_EXPIRED,
+            crate::tr(CHALLENGE_EXPIRED),
         )))
     }
 
@@ -1554,7 +1554,7 @@ where
                 if lock_out(&self.limits, &actor).await? {
                     self.notify(user, TwoFactorEvent::LockedOut).await;
                 }
-                Ok(Err(Refusal::invalid(field, CODE_INVALID)))
+                Ok(Err(Refusal::invalid(field, &crate::tr(CODE_INVALID))))
             }
         }
     }
@@ -1687,7 +1687,7 @@ where
         if code.is_empty() {
             return Ok(Err(crate::invalid(&xitekit_core::validation_error(
                 "code",
-                CODE_REQUIRED,
+                crate::tr(CODE_REQUIRED),
             ))
             .into_response()));
         }
@@ -1729,7 +1729,7 @@ where
         if password.is_empty() || !auth.check_password(&Password::from(password)).await? {
             return Ok(Err(crate::invalid(&xitekit_core::validation_error(
                 "current_password",
-                PASSWORD_INVALID,
+                crate::tr(PASSWORD_INVALID),
             ))
             .into_response()));
         }
@@ -1753,7 +1753,7 @@ where
         if code.is_empty() {
             return Ok(Some(Err(crate::invalid(&xitekit_core::validation_error(
                 "code",
-                CODE_REQUIRED,
+                crate::tr(CODE_REQUIRED),
             ))
             .into_response())));
         }
@@ -1830,7 +1830,12 @@ where
         values: &Map<String, Value>,
     ) -> laravel::Result<Response> {
         let session = request.session()?;
-        let conflict = || error_body(StatusCode::CONFLICT, "The setup has expired. Start again.");
+        let conflict = || {
+            error_body(
+                StatusCode::CONFLICT,
+                &crate::tr("The setup has expired. Start again."),
+            )
+        };
         let Some(id) = session.get::<String>(SESSION_SETUP) else {
             return Ok(conflict());
         };
@@ -1878,10 +1883,11 @@ where
             if lock_out(&self.limits, &actor).await? {
                 self.notify(user, TwoFactorEvent::LockedOut).await;
             }
-            return Ok(
-                crate::invalid(&xitekit_core::validation_error("code", CODE_INVALID))
-                    .into_response(),
-            );
+            return Ok(crate::invalid(&xitekit_core::validation_error(
+                "code",
+                crate::tr(CODE_INVALID),
+            ))
+            .into_response());
         };
         clear_failures(&actor).await?;
         // Claim the setup before enabling: of two parallel confirms only one enables and

@@ -283,7 +283,7 @@ pub fn revoke_locked_states(request: &Request) -> laravel::Result<()> {
 pub fn refuse_locked_state(key: impl Into<String>) -> laravel::Error {
     crate::invalid(&xitekit_core::validation_error(
         key.into(),
-        LOCKED_STATE_MESSAGE,
+        crate::tr(LOCKED_STATE_MESSAGE),
     ))
 }
 

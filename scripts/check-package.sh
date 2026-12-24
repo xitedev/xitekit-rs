@@ -2,7 +2,8 @@
 # What a crates.io package of each published crate (the three library crates and the facade
 # `xitekit`) would hold (docs/release.md), without
 # publishing anything: sources, README.md and a LICENSE identical to the root one; no tests,
-# vendored spec, fixtures or environment files. `xitekit-core` is also built from its package.
+# vendored spec, fixtures or environment files; the adapter also ships its translations
+# (`lang/*.json`, XIT-580). `xitekit-core` is also built from its package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +22,7 @@ for crate in xitekit-core xitekit-mcp xitekit-laravel-rust xitekit; do
     case "$file" in
       *.env|*.env.*|.env*|*/.env*|*.pem|*.key|*.p12) problems+=("$crate: the package holds $file") ;;
       Cargo.toml|Cargo.toml.orig|Cargo.lock|.cargo_vcs_info.json|README.md|LICENSE|src/*) ;;
+      lang/*.json) [ "$crate" = xitekit-laravel-rust ] || problems+=("$crate: the package holds $file") ;;
       *) problems+=("$crate: the package holds $file") ;;
     esac
   done <<< "$listed"

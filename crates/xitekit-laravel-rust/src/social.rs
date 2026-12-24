@@ -662,7 +662,10 @@ where
             .map(|provider| {
                 let button = AuthProvider::new(
                     provider.id.clone(),
-                    format!("Continue with {}", provider.label),
+                    xitekit_core::lang::text(
+                        "Continue with :provider",
+                        &[("provider", &provider.label)],
+                    ),
                     provider.start.clone(),
                 );
                 match &provider.icon {
@@ -1090,7 +1093,12 @@ where
                     },
                 )
                 .await;
-                let message = named(LINKED, &config.label).replace("{account}", &identity.display);
+                let message = xitekit_core::lang::text(
+                    &LINKED
+                        .replace("{provider}", ":provider")
+                        .replace("{account}", ":account"),
+                    &[("provider", &config.label), ("account", &identity.display)],
+                );
                 return Ok(keep(self.with_toast(
                     &self.settings_page,
                     ToastType::Success,
@@ -1393,7 +1401,7 @@ where
         let Some(config) = provider.as_deref().and_then(|id| self.offered(id)) else {
             return Ok(crate::invalid(&xitekit_core::validation_error(
                 "provider",
-                PROVIDER_UNKNOWN,
+                crate::tr(PROVIDER_UNKNOWN),
             ))
             .into_response());
         };
@@ -1524,8 +1532,12 @@ fn same_session(mark: &str, id: &str) -> laravel::Result<bool> {
     ))
 }
 
+/// `template` (with `{provider}`) in the current language, naming the provider by `label`.
 fn named(template: &str, label: &str) -> String {
-    template.replace("{provider}", label)
+    xitekit_core::lang::text(
+        &template.replace("{provider}", ":provider"),
+        &[("provider", &label)],
+    )
 }
 
 fn fresh(issued_at: i64) -> bool {

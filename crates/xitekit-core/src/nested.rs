@@ -153,7 +153,10 @@ fn collect_errors(field: &Field, value: &Value, key: &str, errors: &mut Validati
             let Value::Object(object) = value else {
                 add(
                     key,
-                    format!("The {} field must be a group of values.", label(field)),
+                    crate::lang::text(
+                        "The :label field must be a group of values.",
+                        &[("label", &label(field))],
+                    ),
                 );
                 return;
             };
@@ -161,20 +164,36 @@ fn collect_errors(field: &Field, value: &Value, key: &str, errors: &mut Validati
         }
         FieldType::Repeater => {
             let Value::Array(rows) = value else {
-                add(key, format!("The {} field must be a list.", label(field)));
+                add(
+                    key,
+                    crate::lang::text(
+                        "The :label field must be a list.",
+                        &[("label", &label(field))],
+                    ),
+                );
                 return;
             };
             let (min, max) = field.row_bounds();
             if rows.len() < min as usize {
                 add(
                     key,
-                    format!("The {} field needs at least {min} rows.", label(field)),
+                    crate::lang::choice(
+                        min,
+                        "The :label field needs at least :count row.",
+                        "The :label field needs at least :count rows.",
+                        &[("label", &label(field))],
+                    ),
                 );
             }
             if rows.len() > max as usize {
                 add(
                     key,
-                    format!("The {} field has at most {max} rows.", label(field)),
+                    crate::lang::choice(
+                        max,
+                        "The :label field has at most :count row.",
+                        "The :label field has at most :count rows.",
+                        &[("label", &label(field))],
+                    ),
                 );
                 return;
             }
@@ -186,7 +205,10 @@ fn collect_errors(field: &Field, value: &Value, key: &str, errors: &mut Validati
                         let taken = std::mem::take(errors);
                         *errors = taken.error(
                             row_key,
-                            format!("Each row of {} must be a group of values.", label(field)),
+                            crate::lang::text(
+                                "Each row of :label must be a group of values.",
+                                &[("label", &label(field))],
+                            ),
                         );
                     }
                 }
@@ -209,7 +231,7 @@ fn check_children(
             let taken = std::mem::take(errors);
             *errors = taken.error(
                 child_key.clone(),
-                format!("The {} field is required.", label(child)),
+                crate::lang::text("The :label field is required.", &[("label", &label(child))]),
             );
             continue;
         }
@@ -223,7 +245,10 @@ fn check_children(
             let taken = std::mem::take(errors);
             *errors = taken.error(
                 child_key,
-                format!("The {} field does not accept this number.", label(child)),
+                crate::lang::text(
+                    "The :label field does not accept this number.",
+                    &[("label", &label(child))],
+                ),
             );
         }
     }

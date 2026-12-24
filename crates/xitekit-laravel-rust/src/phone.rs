@@ -348,7 +348,7 @@ pub trait PhoneAccounts<U>: Send + Sync + 'static {
     /// The problem of a new `password`, or `None`. At least 8 characters by default.
     fn password_problem(&self, password: &str) -> Option<String> {
         (password.chars().count() < 8)
-            .then(|| "The password must be at least 8 characters.".to_owned())
+            .then(|| crate::tr("The password must be at least 8 characters."))
     }
 
     /// An operator alert (a spent budget). Never carries a code.
@@ -609,7 +609,7 @@ where
         values
             .get(auth::PHONE)
             .and_then(|value| PhoneNumber::parse(value, &countries))
-            .ok_or_else(|| invalid(auth::PHONE, PHONE_INVALID))
+            .ok_or_else(|| invalid(auth::PHONE, &crate::tr(PHONE_INVALID)))
     }
 
     /// A code request (D109 item 2): the sign-in-by-code form ([`Purpose::SignIn`]), a phone
@@ -769,12 +769,13 @@ where
         let login = self.pages.login.clone();
         if Client::of(request) == Client::Json {
             return Ok(no_store(
-                Json(auth::AuthResponse::redirect(login).message(PASSWORD_RESET)).into_response(),
+                Json(auth::AuthResponse::redirect(login).message(crate::tr(PASSWORD_RESET)))
+                    .into_response(),
             ));
         }
         let redirect = Redirect::to(login.as_str()).status(StatusCode::SEE_OTHER);
         Ok(no_store(
-            (self.toast)(redirect, PASSWORD_RESET).into_response(),
+            (self.toast)(redirect, &crate::tr(PASSWORD_RESET)).into_response(),
         ))
     }
 
@@ -869,11 +870,12 @@ where
     fn sent(&self, request: &Request, to: &LocalHref) -> Response {
         if Client::of(request) == Client::Json {
             return no_store(
-                Json(auth::AuthResponse::redirect(to.clone()).message(OTP_SENT)).into_response(),
+                Json(auth::AuthResponse::redirect(to.clone()).message(crate::tr(OTP_SENT)))
+                    .into_response(),
             );
         }
         let redirect = Redirect::to(to.as_str()).status(StatusCode::SEE_OTHER);
-        no_store((self.toast)(redirect, OTP_SENT).into_response())
+        no_store((self.toast)(redirect, &crate::tr(OTP_SENT)).into_response())
     }
 
     fn new_password(&self, values: &Map<String, Value>) -> laravel::Result<String> {
@@ -890,7 +892,7 @@ where
             return Err(invalid("password", &problem));
         }
         if !constant_time_eq(password.as_bytes(), raw("password_confirmation").as_bytes()) {
-            return Err(invalid("password", PASSWORD_MISMATCH));
+            return Err(invalid("password", &crate::tr(PASSWORD_MISMATCH)));
         }
         Ok(password)
     }
@@ -1296,7 +1298,7 @@ fn invalid(field: &str, message: &str) -> laravel::Error {
 }
 
 fn code_invalid() -> laravel::Error {
-    invalid(auth::CODE, OTP_INVALID)
+    invalid(auth::CODE, &crate::tr(OTP_INVALID))
 }
 
 fn see_other(to: &LocalHref) -> Response {

@@ -28,13 +28,13 @@ impl ErrorBody {
 /// The fixed 403 body.
 #[must_use]
 pub fn forbidden() -> ErrorBody {
-    ErrorBody::new("This action is unauthorized.")
+    ErrorBody::new(crate::lang::text("This action is unauthorized.", &[]))
 }
 
 /// The fixed 404 body.
 #[must_use]
 pub fn not_found() -> ErrorBody {
-    ErrorBody::new("Not Found")
+    ErrorBody::new(crate::lang::text("Not Found", &[]))
 }
 
 /// Body of a 422: `{message?, errors}` with dotted keys (`name`, `name.uk`, `items.0.qty`,

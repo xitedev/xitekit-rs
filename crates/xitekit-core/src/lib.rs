@@ -68,6 +68,7 @@ mod form;
 mod generate;
 mod head;
 mod include;
+pub mod lang;
 mod layout;
 mod list_progress;
 mod load;

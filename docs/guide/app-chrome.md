@@ -86,6 +86,38 @@ dictionary title is the page's `xk.i18n` row, else the `en` / `uk` text of the s
 dictionaries (`dictionary_title`); for other locales send `head.title` on preset pages. Share
 only the app-wide fields: a page cannot unset a shared description or robots.
 
+## Languages (XIT-580)
+
+The texts xitekit itself writes on the server (field and nested-form validation messages,
+upload, 2FA, phone and social sign-in messages, stale-form refusals, the throttle message, the
+error page's generic message, 403/404 bodies, the MCP connection pages of the profile) are
+English keys of laravel-rust's translations. Register the provider and they follow the
+request's language (`lang::set_locale`):
+
+```rust
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(xitekit_laravel_rust::XitekitServiceProvider);
+    })
+```
+
+The crate ships `lang/uk.json`; English is the key itself. A line in the application's own
+`lang/<locale>.json` wins over the crate's, so an application changes any wording, or adds a
+language, by writing the English text as the key. Without the provider, and outside the
+application (a plain `#[test]`, `tokio::spawn`), every text stays English.
+`xitekit_core::lang::{text, choice}` fill `:name` placeholders as laravel-rust does; the core
+stays framework-free and only calls the translator the provider installs
+(`xitekit_core::lang::set_translator`, once per process). Answers that only a broken or forged
+client receives ("The run request is invalid.", "Bad Request" bodies of the protocol), the MCP
+JSON-RPC server, the development MCP server, console commands and logs stay English. Pass
+`lang::locale()` to `SharedProps::app` so the renderer's own texts match.
+
+Translated refusals keep one wording per status: xitekit's `forbidden()` and `not_found()`
+read the same for every cause. laravel-rust's own 404 and 403 texts (`find_or_fail`, a bare
+`abort(404)`) are not translated by this provider, so an endpoint that answers some misses
+through laravel-rust and others through xitekit would tell them apart in another language;
+answer every miss of one endpoint the same way (or translate the framework's texts too).
+
 ## Error pages (D127)
 
 `ErrorPages::new().reference(|request| ..).register(errors)`, last in `with_errors`, turns every

@@ -205,7 +205,7 @@ pub fn save_conflict(request: &Request, conflict: ConflictResponse, key: &str) -
         let message = conflict
             .message
             .filter(|message| !message.trim().is_empty())
-            .unwrap_or_else(|| CONFLICT_MESSAGE.to_owned());
+            .unwrap_or_else(|| crate::tr(CONFLICT_MESSAGE).to_owned());
         return Answer::from_error(crate::invalid(&xitekit_core::validation_error(
             key, message,
         )));

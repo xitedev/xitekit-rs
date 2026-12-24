@@ -89,7 +89,7 @@ fn private(response: Response) -> Response {
 fn expired() -> Response {
     private(error_body(
         StatusCode::CONFLICT,
-        "This authorization request has expired. Start again in the app.",
+        &crate::tr("This authorization request has expired. Start again in the app."),
     ))
 }
 
