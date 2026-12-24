@@ -249,7 +249,9 @@ impl TableExport {
     /// The message of a refused export over the limit (`ui.table.export.too_many`).
     #[must_use]
     pub fn too_many_message(&self) -> String {
-        EXPORT_TOO_MANY_MESSAGE.replace("{max}", &self.row_limit().to_string())
+        let template = EXPORT_TOO_MANY_MESSAGE.replace("{max}", ":max");
+        let max = self.row_limit();
+        crate::lang::choice(max, &template, &template, &[("max", &max)])
     }
 
     pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {

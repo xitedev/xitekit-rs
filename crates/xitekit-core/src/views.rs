@@ -142,7 +142,9 @@ impl TableViews {
     /// The message of a save over the limit (`ui.table.views.limit`).
     #[must_use]
     pub fn limit_message(&self) -> String {
-        VIEW_LIMIT_MESSAGE.replace("{max}", &self.limit().to_string())
+        let template = VIEW_LIMIT_MESSAGE.replace("{max}", ":max");
+        let max = self.limit();
+        crate::lang::choice(max, &template, &template, &[("max", &max)])
     }
 
     pub(crate) fn problem(&self) -> Option<String> {
@@ -337,12 +339,18 @@ fn read_body(body: &serde_json::Value, need_all: bool) -> Result<BodyParts, View
         Some(serde_json::Value::String(name)) => match clean_view_name(name) {
             Some(name) => Some(name),
             None => {
-                messages.insert("name".to_owned(), VIEW_NAME_INVALID_MESSAGE.to_owned());
+                messages.insert(
+                    "name".to_owned(),
+                    crate::lang::text(VIEW_NAME_INVALID_MESSAGE, &[]),
+                );
                 None
             }
         },
         _ => {
-            messages.insert("name".to_owned(), VIEW_NAME_INVALID_MESSAGE.to_owned());
+            messages.insert(
+                "name".to_owned(),
+                crate::lang::text(VIEW_NAME_INVALID_MESSAGE, &[]),
+            );
             None
         }
     };
@@ -352,13 +360,19 @@ fn read_body(body: &serde_json::Value, need_all: bool) -> Result<BodyParts, View
             match read_state(value).filter(|state| view_state_problem(state).is_none()) {
                 Some(state) => Some(state),
                 None => {
-                    messages.insert("state".to_owned(), VIEW_STATE_INVALID_MESSAGE.to_owned());
+                    messages.insert(
+                        "state".to_owned(),
+                        crate::lang::text(VIEW_STATE_INVALID_MESSAGE, &[]),
+                    );
                     None
                 }
             }
         }
         None => {
-            messages.insert("state".to_owned(), VIEW_STATE_INVALID_MESSAGE.to_owned());
+            messages.insert(
+                "state".to_owned(),
+                crate::lang::text(VIEW_STATE_INVALID_MESSAGE, &[]),
+            );
             None
         }
     };

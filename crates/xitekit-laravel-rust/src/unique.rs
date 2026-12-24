@@ -116,7 +116,10 @@ impl ScopedUnique {
         record: Option<&Key>,
     ) -> laravel::Result<Option<ValidationError>> {
         Ok(self.taken(value, record).await?.then(|| {
-            xitekit_core::validation_error(field, format!("{label} has already been taken."))
+            xitekit_core::validation_error(
+                field,
+                xitekit_core::lang::text(":label has already been taken.", &[("label", &label)]),
+            )
         }))
     }
 }

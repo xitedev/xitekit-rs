@@ -197,15 +197,15 @@ impl Uploads {
             Ok(UploadPart { file: Some(file) }) => file,
             Ok(UploadPart { file: None })
             | Err(laravel::validation::ValidationError::Invalid(_)) => {
-                return Err(refuse(UPLOAD_PARTS_MESSAGE));
+                return Err(refuse(&crate::tr(UPLOAD_PARTS_MESSAGE)));
             }
             Err(laravel::validation::ValidationError::Failed(error)) => return Err(error),
         };
         if !accepts(field.accept.as_deref(), &file) {
-            return Err(refuse(UPLOAD_TYPE_MESSAGE));
+            return Err(refuse(&crate::tr(UPLOAD_TYPE_MESSAGE)));
         }
         if field.max_size.is_some_and(|most| file.size() > most) {
-            return Err(refuse(UPLOAD_SIZE_MESSAGE));
+            return Err(refuse(&crate::tr(UPLOAD_SIZE_MESSAGE)));
         }
 
         let session = request.session()?;
@@ -235,7 +235,7 @@ impl Uploads {
             >= self.max_pending
         {
             session.put(SESSION_KEY, &login);
-            return Err(refuse(UPLOAD_PENDING_MESSAGE));
+            return Err(refuse(&crate::tr(UPLOAD_PENDING_MESSAGE)));
         }
 
         let store = file.store(UPLOAD_DIRECTORY);
@@ -356,7 +356,7 @@ impl Uploads {
                             id: id.to_owned(),
                             stored: Box::new(stored),
                         })),
-                        None => error = error.error(key, UPLOAD_REFUSED_MESSAGE),
+                        None => error = error.error(key, crate::tr(UPLOAD_REFUSED_MESSAGE)),
                     }
                 }
             }
@@ -396,7 +396,9 @@ impl Uploads {
         for upload in &uploads {
             match laravel::cache::forget(&cache_key(&upload.id)).await {
                 Ok(true) => taken.push(*upload),
-                Ok(false) => error = error.error(upload.key.clone(), UPLOAD_REFUSED_MESSAGE),
+                Ok(false) => {
+                    error = error.error(upload.key.clone(), crate::tr(UPLOAD_REFUSED_MESSAGE))
+                }
                 Err(cache) => {
                     failure = Some(cache);
                     break;

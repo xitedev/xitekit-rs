@@ -118,7 +118,7 @@ impl ErrorPages {
             .filter(|message| {
                 !message.is_empty() && message.chars().count() <= xitekit_core::MAX_PLAIN_TEXT
             })
-            .unwrap_or_else(|| xitekit_core::generic_error_message(status).to_owned());
+            .unwrap_or_else(|| crate::tr(xitekit_core::generic_error_message(status)));
         let mut props = ErrorProps::new(status, message);
         if matches!(status, 429 | 503)
             && let Some(seconds) = response

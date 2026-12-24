@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Feature (XIT-580): the texts xitekit writes on the server follow the request's language. `xitekit_core::lang` (`text`, `choice`, `Template`, `Translator`, `set_translator`) fills `:name` placeholders as laravel-rust does and asks the translator an adapter installs; without one every text is the English as before. The adapter's `XitekitServiceProvider` (register it with `with_providers`) embeds `lang/uk.json` and installs a translator over laravel-rust's `lang::get!`/`lang::choice!` (English outside the application). Translated: list-of-text, nested group/repeater, translatable, upload and unique validation messages and the generated-value message; saved-view and export refusals; the filter `":label: invalid value."` message; 403/404 bodies (`forbidden`, `not_found`); the error page's generic message and the 429 JSON body; 2FA, phone and social sign-in messages and the social "Continue with …" button; stale record, page and child-form refusals; upload refusals; the throttle message; the MCP connection pages of the profile. The application's own `lang/<locale>.json` lines win. Protocol answers for malformed requests, the MCP JSON-RPC server, the development MCP server and console texts stay English. Docs: `docs/guide/app-chrome.md`, "Languages".
+- Behaviour (XIT-580): the repeater row-count messages read "needs at least 1 row." and "has at most 1 row." for one (were "1 rows"). The message constants keep their English text.
+
 ## [1.8.0] - 2026-12-23
 
 On laravel-rust 0.5 (XIT-579); conforms to xitekit-spec 1.9.0 as 1.7.3. A minor by the version policy: the minor follows laravel-rust's (`docs/compatibility.md`).

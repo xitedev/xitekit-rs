@@ -302,7 +302,9 @@ impl InvalidFilters {
     /// The 422 body with the English message of `table.filter.invalid`, `"{label}: invalid value."`.
     #[must_use]
     pub fn validation_error(&self) -> ValidationError {
-        self.validation_error_with(|error| format!("{}: invalid value.", error.label))
+        self.validation_error_with(|error| {
+            crate::lang::text(":label: invalid value.", &[("label", &error.label)])
+        })
     }
 
     /// The 422 body with messages from `message` (a translated `table.filter.invalid`). Never

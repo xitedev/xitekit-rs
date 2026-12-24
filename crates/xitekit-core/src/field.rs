@@ -1380,14 +1380,14 @@ impl Field {
             Some(_) => {
                 return Err(crate::validation_error(
                     name.clone(),
-                    "Must be a list of texts.",
+                    crate::lang::text("Must be a list of texts.", &[]),
                 ));
             }
         };
         if items.len() > MAX_STRING_LIST_ITEMS {
             return Err(crate::validation_error(
                 name.clone(),
-                format!("At most {MAX_STRING_LIST_ITEMS} items."),
+                crate::lang::text("At most :max items.", &[("max", &MAX_STRING_LIST_ITEMS)]),
             ));
         }
         let closed = self.field_type == FieldType::Tags && self.allow_create == Some(false);
@@ -1402,17 +1402,29 @@ impl Field {
         for (index, item) in items.iter().enumerate() {
             let key = format!("{name}.{index}");
             let Some(text) = item.as_str() else {
-                errors = errors.error(key, "Must be a text.");
+                errors = errors.error(key, crate::lang::text("Must be a text.", &[]));
                 continue;
             };
             let text = text.trim();
             if text.chars().any(char::is_control) {
-                errors = errors.error(key, "Must not hold control characters.");
+                errors = errors.error(
+                    key,
+                    crate::lang::text("Must not hold control characters.", &[]),
+                );
             } else if text.chars().count() > MAX_STRING_LIST_ITEM {
-                errors = errors.error(key, format!("At most {MAX_STRING_LIST_ITEM} characters."));
+                errors = errors.error(
+                    key,
+                    crate::lang::text(
+                        "At most :max characters.",
+                        &[("max", &MAX_STRING_LIST_ITEM)],
+                    ),
+                );
             } else if text.is_empty() {
             } else if closed && !suggested(text) {
-                errors = errors.error(key, "Is not one of the offered labels.");
+                errors = errors.error(
+                    key,
+                    crate::lang::text("Is not one of the offered labels.", &[]),
+                );
             } else if self.field_type != FieldType::Tags || !cleaned.iter().any(|seen| seen == text)
             {
                 cleaned.push(text.to_owned());
@@ -1421,8 +1433,10 @@ impl Field {
         if let Some(max) = self.max_items
             && cleaned.len() > usize::try_from(max).unwrap_or(usize::MAX)
         {
-            let noun = if max == 1 { "item" } else { "items" };
-            errors = errors.error(name.clone(), format!("At most {max} {noun}."));
+            errors = errors.error(
+                name.clone(),
+                crate::lang::choice(max, "At most :count item.", "At most :count items.", &[]),
+            );
         }
         if errors.is_empty() {
             Ok(cleaned)

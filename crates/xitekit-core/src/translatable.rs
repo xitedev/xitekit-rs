@@ -116,7 +116,10 @@ pub fn sent_translations(
         return Ok(SentTranslations::Untouched);
     }
     let Value::Object(object) = sent else {
-        return Err(crate::validation_error(name, TRANSLATIONS_VALUE_MESSAGE));
+        return Err(crate::validation_error(
+            name,
+            crate::lang::text(TRANSLATIONS_VALUE_MESSAGE, &[]),
+        ));
     };
     let mut error = ValidationError::new();
     let mut sent = BTreeMap::new();
@@ -237,7 +240,12 @@ fn is_scalar(value: &Value) -> bool {
 /// One locale's value, cleaned for the field type.
 fn translation(field: &Field, locale: &str, value: &Value) -> Result<Value, ValidationError> {
     let key = format!("{}.{locale}", field.name);
-    let refuse = |message: &str| Err(crate::validation_error(key.clone(), message));
+    let refuse = |message: &str| {
+        Err(crate::validation_error(
+            key.clone(),
+            crate::lang::text(message, &[]),
+        ))
+    };
     match field.field_type {
         FieldType::Tags | FieldType::TextList => {
             let mut per_locale = field.clone();

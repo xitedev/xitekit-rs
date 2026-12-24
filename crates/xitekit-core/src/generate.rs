@@ -159,7 +159,10 @@ impl GenerateRequest {
                 let label = field
                     .and_then(|field| field.label.clone())
                     .unwrap_or_else(|| from.to_owned());
-                Err(ValidationError::new().error(from, format!("{label} is required.")))
+                Err(ValidationError::new().error(
+                    from,
+                    crate::lang::text(":label is required.", &[("label", &label)]),
+                ))
             }
         }
     }

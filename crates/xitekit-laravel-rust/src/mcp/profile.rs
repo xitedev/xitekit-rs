@@ -114,11 +114,11 @@ pub(super) fn forbidden() -> Response {
 }
 
 fn not_found() -> Response {
-    error_body(StatusCode::NOT_FOUND, "Not Found")
+    error_body(StatusCode::NOT_FOUND, &crate::tr("Not Found"))
 }
 
 pub(super) fn unprocessable(field: &str, message: &str) -> Response {
-    no_store(crate::invalid(&validation_error(field, message)).into_response())
+    no_store(crate::invalid(&validation_error(field, crate::tr(message))).into_response())
 }
 
 fn answer(response: &McpResponse) -> Response {
@@ -421,7 +421,7 @@ impl<A: McpApp> McpServer<A> {
             return Ok(Some(
                 McpConnection::new(
                     grant.id,
-                    McpClient::new(UNKNOWN_CLIENT, UNKNOWN_HOST),
+                    McpClient::new(crate::tr(UNKNOWN_CLIENT), UNKNOWN_HOST),
                     level,
                     instant(grant.created_at),
                     instant(grant.expires_at),
@@ -463,7 +463,7 @@ impl<A: McpApp> McpServer<A> {
         // broke) is still listed, unverified and only revocable, so the actor can end it.
         tracing::warn!(target: "xitekit::mcp", grant = grant.id, "MCP connection shown degraded");
         Ok(Some(build(
-            McpClient::new(UNKNOWN_CLIENT, UNKNOWN_HOST),
+            McpClient::new(crate::tr(UNKNOWN_CLIENT), UNKNOWN_HOST),
             &[McpItemAction::Revoke],
         )))
     }
@@ -536,7 +536,7 @@ impl<A: McpApp> McpServer<A> {
             Err(_) => {
                 return Ok(error_body(
                     StatusCode::CONFLICT,
-                    "The connection changed meanwhile. Reload and try again.",
+                    &crate::tr("The connection changed meanwhile. Reload and try again."),
                 ));
             }
         };
@@ -639,7 +639,7 @@ fn refusal(refused: Refused) -> Response {
         Refused::BadDays => unprocessable("days", "This lifetime is not allowed for the level."),
         Refused::Changed => error_body(
             StatusCode::CONFLICT,
-            "The token changed meanwhile. Reload and try again.",
+            &crate::tr("The token changed meanwhile. Reload and try again."),
         ),
         _ => not_found(),
     }

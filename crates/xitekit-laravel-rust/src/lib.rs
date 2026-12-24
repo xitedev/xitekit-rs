@@ -99,6 +99,7 @@ mod document_head;
 mod error_page;
 mod export;
 mod idle;
+mod lang;
 mod locked;
 #[cfg(feature = "mcp")]
 pub mod mcp;
@@ -152,6 +153,8 @@ pub use idle::{
     DEFAULT_CLOCK_TOLERANCE, IDLE_SESSION_KEY, IdleTimeout, MAX_CLOCK_TOLERANCE, Passive,
     session_keep_alive, session_status,
 };
+pub use lang::XitekitServiceProvider;
+pub(crate) use lang::tr;
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
@@ -1712,8 +1715,12 @@ pub const THROTTLE_BODY: &str = "Too Many Attempts.";
 /// The default message of a throttled Inertia submit.
 #[must_use]
 pub fn throttle_message(seconds: u64) -> String {
-    let unit = if seconds == 1 { "second" } else { "seconds" };
-    format!("Too many attempts. Please try again in {seconds} {unit}.")
+    xitekit_core::lang::choice(
+        seconds,
+        "Too many attempts. Please try again in :count second.",
+        "Too many attempts. Please try again in :count seconds.",
+        &[],
+    )
 }
 
 impl std::fmt::Debug for PageForm {
@@ -2162,7 +2169,7 @@ pub(crate) fn retry_after_seconds(error: &TooManyAttempts) -> u64 {
 }
 
 pub(crate) fn too_many_attempts(seconds: u64) -> Response {
-    let body = xitekit_core::ErrorBody::new(THROTTLE_BODY);
+    let body = xitekit_core::ErrorBody::new(crate::tr(THROTTLE_BODY));
     let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
     response
         .headers_mut()

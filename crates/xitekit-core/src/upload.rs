@@ -535,7 +535,12 @@ pub fn sent_files(
     {
         return Ok(SentFiles::Untouched);
     }
-    let refuse = |message: &str| Err(crate::validation_error(name, message));
+    let refuse = |message: &str| {
+        Err(crate::validation_error(
+            name,
+            crate::lang::text(message, &[]),
+        ))
+    };
     let list = is_list(field);
     let items: Vec<(String, &serde_json::Value)> = match (list, sent) {
         (true, serde_json::Value::Array(items)) => items
@@ -580,11 +585,11 @@ pub fn sent_files(
                 repeated |= !seen.insert(identity);
                 sent_files.push(SentFile { key, item });
             }
-            None => error = error.error(key, FILE_ITEM_MESSAGE),
+            None => error = error.error(key, crate::lang::text(FILE_ITEM_MESSAGE, &[])),
         }
     }
     if repeated {
-        error = error.error(name, REPEATED_FILE_MESSAGE);
+        error = error.error(name, crate::lang::text(REPEATED_FILE_MESSAGE, &[]));
     }
     if !error.is_empty() {
         return Err(error);

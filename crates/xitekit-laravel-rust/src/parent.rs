@@ -573,7 +573,7 @@ pub fn refuse_parent_load() -> laravel::Error {
 pub fn refuse_parent_save(key: impl Into<String>) -> laravel::Error {
     crate::invalid(&xitekit_core::validation_error(
         key.into(),
-        PARENT_REFUSED_MESSAGE,
+        crate::tr(PARENT_REFUSED_MESSAGE),
     ))
 }
 

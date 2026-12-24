@@ -224,7 +224,7 @@ fn invalid(error: ValidationError) -> Response {
 
 fn conflict(conflict: ViewConflict, table: &Table) -> Response {
     let message = match conflict {
-        ViewConflict::NameTaken => VIEW_NAME_TAKEN_MESSAGE.to_owned(),
+        ViewConflict::NameTaken => crate::tr(VIEW_NAME_TAKEN_MESSAGE),
         ViewConflict::Limit => table
             .views
             .as_ref()

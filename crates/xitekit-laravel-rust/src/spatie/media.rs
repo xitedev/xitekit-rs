@@ -221,7 +221,7 @@ impl<'a> MediaField<'a> {
         for upload in new_uploads(files) {
             last_new = Some(upload.key());
             if upload.size() > config.max_file_size {
-                error = error.error(upload.key(), UPLOAD_SIZE_MESSAGE);
+                error = error.error(upload.key(), crate::tr(UPLOAD_SIZE_MESSAGE));
                 continue;
             }
             let file_name = upload
@@ -252,7 +252,7 @@ impl<'a> MediaField<'a> {
                             .is_some_and(|accepts| !accepts(&info))
                 });
             if refused {
-                error = error.error(upload.key(), UPLOAD_TYPE_MESSAGE);
+                error = error.error(upload.key(), crate::tr(UPLOAD_TYPE_MESSAGE));
             }
         }
         if let (Some(keep), Some(key)) = (
@@ -260,7 +260,7 @@ impl<'a> MediaField<'a> {
             last_new,
         ) && files.len() > keep.get()
         {
-            error = error.error(key, MEDIA_COUNT_MESSAGE);
+            error = error.error(key, crate::tr(MEDIA_COUNT_MESSAGE));
         }
         if error.is_empty() {
             Ok(())
@@ -336,10 +336,10 @@ impl<'a> MediaField<'a> {
                     match adder.to_media_collection(self.collection, None).await {
                         Ok(media) => ids.push(media.id),
                         Err(MediaError::Rejected(_)) => {
-                            return Err(refused(upload, UPLOAD_TYPE_MESSAGE));
+                            return Err(refused(upload, &crate::tr(UPLOAD_TYPE_MESSAGE)));
                         }
                         Err(MediaError::TooBig { .. }) => {
-                            return Err(refused(upload, UPLOAD_SIZE_MESSAGE));
+                            return Err(refused(upload, &crate::tr(UPLOAD_SIZE_MESSAGE)));
                         }
                         Err(error) => return Err(error.into()),
                     }
