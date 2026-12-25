@@ -2,16 +2,18 @@
 
 ## [Unreleased]
 
-Media on disks resolved at run time and one activity log divided into named logs. Still on laravel-rust 0.5 and xitekit-spec 1.9.0. The Rust API is additive; read "Behaviour to adopt" for what the new spatie releases and the change log do differently.
+## [1.8.2] - 2026-12-25
 
-- Build: the spatie bridges move to the releases on `spatie-laravel-package-tools` 0.1.10: `spatie-laravel-activitylog` `=0.2.6` (was `=0.2.5`) and the minimums `spatie-laravel-medialibrary` 0.1.14, `spatie-laravel-permission` 0.1.8, `spatie-laravel-translatable` 0.1.6 and `spatie-laravel-tags` 0.1.6. This ends the pin that kept an application with `spatie-activitylog` from medialibrary 0.1.13 and later.
-- Media: medialibrary 0.1.14 brings `DiskProvider`, so one `media` table can hold files on disks an application resolves at run time, such as a disk per tenant. `MediaField` works with it unchanged; `crates/xitekit-laravel-rust/tests/spatie_media.rs` pins the save, the URLs, a changed disk and the removal. Docs: `docs/spatie-packages.md`, "Disks resolved at run time".
-- Feature: `ChangeLog::log(name, title)` reads only the named logs (`log_name`), in the query of every surface; with two or more logs the list has a `log` filter.
-- Feature: `ChangeLog::event(name, title)` names the application's own events. They show their title (undeclared ones their stored name) in the list, on the entry page and in the history, and declared ones are options of the `event` filter.
-- Feature: `ChangeLog::reach(..)` narrows the entries by columns of the activity table itself, such as a tenant column, entries of unregistered types included.
-- Feature: `ChangeLogged::LOG` sends a model's entries, and those of `record`, to a named log. `record` with an own event and empty `old` and `new` writes a note without changes.
-- Beyond the spec: D249 item 2 and `change-log.schema.json` know only the events `created`, `updated` and `deleted`, item 8 has no `log` filter and item 9 always sends a `changes` block. Own events, the `log` filter and a note's entry page without that block appear only where an application declares logs or writes own events, and wait for a decision in the spec. Until then another backend reading the same table may not show own events.
-- Testing: the leak scan (`assert_no_leak` and the case runner) skips an `X-Request-Id` that laravel-rust generated. Its 32 random hex digits held a short needle such as `1200` now and then and failed a sound case. An ID of any other shape is still scanned.
+Media on disks resolved at run time and one activity log divided into named logs (XIT-581). Still on laravel-rust 0.5 and xitekit-spec 1.9.0. A patch by the version policy (`docs/compatibility.md`: the minor follows laravel-rust's, still 0.5). The Rust API is additive, but the new spatie releases and the change log behave differently in places: read "Behaviour to adopt" before upgrading.
+
+- Build (XIT-581): the spatie bridges move to the releases on `spatie-laravel-package-tools` 0.1.10: `spatie-laravel-activitylog` `=0.2.6` (was `=0.2.5`) and the minimums `spatie-laravel-medialibrary` 0.1.14, `spatie-laravel-permission` 0.1.8, `spatie-laravel-translatable` 0.1.6 and `spatie-laravel-tags` 0.1.6. This ends the pin that kept an application with `spatie-activitylog` from medialibrary 0.1.13 and later.
+- Media (XIT-581): medialibrary 0.1.14 brings `DiskProvider`, so one `media` table can hold files on disks an application resolves at run time, such as a disk per tenant. `MediaField` works with it unchanged; `crates/xitekit-laravel-rust/tests/spatie_media.rs` pins the save, the URLs, a changed disk and the removal. Docs: `docs/spatie-packages.md`, "Disks resolved at run time".
+- Feature (XIT-581): `ChangeLog::log(name, title)` reads only the named logs (`log_name`), in the query of every surface; with two or more logs the list has a `log` filter.
+- Feature (XIT-581): `ChangeLog::event(name, title)` names the application's own events. They show their title (undeclared ones their stored name) in the list, on the entry page and in the history, and declared ones are options of the `event` filter.
+- Feature (XIT-581): `ChangeLog::reach(..)` narrows the entries by columns of the activity table itself, such as a tenant column, entries of unregistered types included.
+- Feature (XIT-581): `ChangeLogged::LOG` sends a model's entries, and those of `record`, to a named log. `record` with an own event and empty `old` and `new` writes a note without changes.
+- Beyond the spec (XIT-581): D249 item 2 and `change-log.schema.json` know only the events `created`, `updated` and `deleted`, item 8 has no `log` filter and item 9 always sends a `changes` block. Own events, the `log` filter and a note's entry page without that block appear only where an application declares logs or writes own events, and wait for a decision in the spec. Until then another backend reading the same table may not show own events.
+- Testing (XIT-581): the leak scan (`assert_no_leak` and the case runner) skips an `X-Request-Id` that laravel-rust generated. Its 32 random hex digits held a short needle such as `1200` now and then and failed a sound case. An ID of any other shape is still scanned.
 
 ### Behaviour to adopt
 
