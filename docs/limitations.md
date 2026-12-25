@@ -61,8 +61,8 @@ What the crates leave to the application, and the rules the types leave to the s
   Keys compare as text (`CAST(.. AS TEXT)`), so the record lookups of the list do not use an
   index on an integer key. The writer bridge is pinned to one release of
   `spatie-laravel-activitylog` (`=0.2.6`), whose hooks it implements. The `changes` block of
-  an application's own event (`ChangeLog::event`) carries `event: "updated"`, because the
-  spec's block has only the three events; the entry's fields show its own title. An entry
+  an application's own event (`ChangeLog::event`) carries `event: "updated"`, as D250 asks,
+  because the spec's block has only the three events; the entry's fields show its own title. An entry
   stored without an event reads as an update. The package's table has no tenant column:
   `ChangeLog::reach` needs one the application adds and fills.
 - `spatie::media::MediaField` has no disk of its own: the collection's disk, or the library's,

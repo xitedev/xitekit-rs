@@ -316,6 +316,9 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "dev-mcp/invalid/duplicate-tool.json",
     // D249: changes item names unique within the block (`detailProblems`).
     "detail/invalid/changes-duplicate-field.json",
+    // D250: an own event's `description` is its `event` (`payloadProblems`).
+    "change-log/invalid/own-event-description.json",
+    "change-log/invalid/own-event-other-description.json",
 ];
 
 #[test]

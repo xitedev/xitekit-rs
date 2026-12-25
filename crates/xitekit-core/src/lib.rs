@@ -110,7 +110,7 @@ pub use breadcrumbs::{
 };
 pub use changes::{
     ChangeEvent, ChangeItem, ChangesBlock, MAX_CHANGE_ITEMS, MAX_CHANGE_TEXT, canonical_json,
-    change_log_secret, change_log_text,
+    change_log_name, change_log_secret, change_log_text,
 };
 pub use chart::{
     ChartData, ChartHeight, ChartKind, ChartPoint, ChartSeries, ChartSource, ChartValue,
@@ -292,4 +292,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "1.9.0";
+pub const SPEC_VERSION: &str = "1.10.0";

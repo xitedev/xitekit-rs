@@ -39,7 +39,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 pub use spatie_activitylog::{ActivityDraft, ActivityModel, Error as ActivityError, LogOptions};
-use xitekit_core::{canonical_json, change_log_secret};
+use xitekit_core::{canonical_json, change_log_name, change_log_secret};
 
 use crate::change_log::current_origin;
 
@@ -90,12 +90,14 @@ pub fn log_options<M: ChangeLogged>() -> LogOptions {
 ///
 /// # Errors
 ///
-/// None today; the signature is spatie's hook.
+/// A [`ChangeLogged::LOG`] that is not lower-case letters, digits and `_` ([`change_log_name`],
+/// D250): nothing is written, so the write fails.
 pub fn prepare<M: ChangeLogged>(
     model: &M,
     activity: &mut ActivityDraft,
     event: &str,
 ) -> spatie_activitylog::Result<()> {
+    check_log::<M>()?;
     let secret_changed = clean(&mut activity.attribute_changes, event, M::SECRET, M::JSON);
     let mut xitekit = Map::new();
     xitekit.insert("v".into(), json!(1));
@@ -114,6 +116,19 @@ pub fn prepare<M: ChangeLogged>(
         .properties
         .insert("xitekit".into(), Value::Object(xitekit));
     Ok(())
+}
+
+fn check_log<M: ChangeLogged>() -> spatie_activitylog::Result<()> {
+    match M::LOG {
+        Some(name) if !change_log_name(name) => Err(refused("log", name)),
+        _ => Ok(()),
+    }
+}
+
+fn refused(what: &str, name: &str) -> ActivityError {
+    ActivityError::Framework(laravel::Error::msg(format!(
+        "change log: the {what} name {name:?} is not lower-case letters, digits and `_` (D250)"
+    )))
 }
 
 /// D249 item 3 on `changes` (`{attributes?, old?}`): the names of the secret attributes that
@@ -210,7 +225,9 @@ fn without_secrets(value: &Value) -> Value {
 ///
 /// # Errors
 ///
-/// A database error from the insert.
+/// A database error from the insert. An own event or a [`ChangeLogged::LOG`] that is not
+/// lower-case letters, digits and `_` ([`change_log_name`], D250) is refused before anything
+/// is written.
 pub async fn record<M: ChangeLogged>(
     log: &spatie_activitylog::ActivityLog,
     key: impl ToString,
@@ -219,6 +236,11 @@ pub async fn record<M: ChangeLogged>(
     new: Map<String, Value>,
     scope: Map<String, Value>,
 ) -> spatie_activitylog::Result<Option<i64>> {
+    let own = !matches!(event, "created" | "updated" | "deleted");
+    if own && !change_log_name(event) {
+        return Err(refused("event", event));
+    }
+    check_log::<M>()?;
     let skip =
         |name: &str| ["created_at", "updated_at"].contains(&name) || M::IGNORE.contains(&name);
     let mut before: Map<String, Value> = old.into_iter().filter(|(n, _)| !skip(n)).collect();
@@ -239,7 +261,7 @@ pub async fn record<M: ChangeLogged>(
     }
     let secret_changed = clean(&mut changes, event, M::SECRET, M::JSON);
     // The three events of D249 keep their sides even when empty; a note stores no changes.
-    if !matches!(event, "created" | "updated" | "deleted") {
+    if own {
         changes.retain(|_, side| side.as_object().is_none_or(|side| !side.is_empty()));
     }
     let mut xitekit = Map::new();

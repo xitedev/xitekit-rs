@@ -2,8 +2,8 @@
 
 Which versions of xitekit-spec, laravel-rust and Rust each release of these crates works with. The renderer's own table: xitekit-vue `docs/compatibility.md`.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.9.0`, pinned in
-  [`spec.lock`](../spec.lock) to commit `952394d` (tag `v1.9.0`, decisions D35–D249).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.10.0`, pinned in
+  [`spec.lock`](../spec.lock) to commit `23ded45` (tag `v1.10.0`, decisions D35–D250).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.5.
 
@@ -28,6 +28,7 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 | `1.8.0` | `1.9.0` | spec 1.9 (as 1.7.3; laravel-rust 0.5) |
 | `1.8.1` | `1.9.0` | spec 1.9 (as 1.8.0; server texts in the request's language) |
 | `1.8.2` | `1.9.0` | spec 1.9 (as 1.8.1; runtime media disks, named activity logs; own change-log events and the `log` filter go beyond D249) |
+| unreleased | `1.10.0` | spec 1.10 (D250: own events, notes and named logs; names outside `ownEvent` are refused) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at

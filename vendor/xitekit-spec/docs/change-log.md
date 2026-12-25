@@ -6,4 +6,6 @@ A change log records every create, update and delete of the models an applicatio
 
 **Reading.** The application registers each subject type with its read ability, its row scope and its fields. The list at `/change-log`, the entry page and the history block of a record page show an actor only entries of records the actor may read now, with only the fields the actor may see. A `sensitive` field without the unmask right and a secret show as "changed" without values; an update of hidden fields only is not shown at all; a deleted record stays visible only through a scope snapshot stored with the row. A hidden entry answers the same `404` as an id that does not exist.
 
+**Own events, logs and tenants** (D250). An application may also write its own events (`published`, `price_checked`), with changes or as a note without them, each shown with the title the application declares. One table may hold several logs: the registry names the logs it reads, and with two or more the list gets a `log` filter. A column of the table itself, such as a tenant, can narrow every surface.
+
 **Rendering.** The entry page carries a `changes` block (field, before, after). The required case [`access/change-log`](../fixtures/access/change-log/case.json) checks the read rules; backend tests check the write rules.

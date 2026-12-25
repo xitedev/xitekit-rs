@@ -546,7 +546,6 @@ fn text(key: &str, locale: &str) -> String {
         "ui.changes.event.deleted" => ("Deleted", "Видалено"),
         "ui.changes.event.updated" => ("Updated", "Змінено"),
         "ui.changes.filter.event" => ("Event", "Подія"),
-        // Not a key of the spec's dictionary: the filter shows only where `ChangeLog::log` is used.
         "ui.changes.filter.log" => ("Log", "Журнал"),
         "ui.changes.filter.origin" => ("Source", "Джерело"),
         "ui.changes.filter.subject" => ("Record", "Запис"),
@@ -622,8 +621,18 @@ impl<A> ChangeLog<A> {
     /// logs. With two or more, the list has a `log` filter whose options are the `title`s, in
     /// this order. The limit is part of the query on every surface, so an entry of another log
     /// (or of none) is the same `404` as an unknown one. Without it every log is read.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not lower-case letters, digits and `_` starting with a letter, at most 64
+    /// characters ([`xitekit_core::change_log_name`], D250 item 6): a configuration error.
     pub fn log(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
-        declare(&mut self.logs, name.into(), title.into());
+        let name = name.into();
+        assert!(
+            xitekit_core::change_log_name(&name),
+            "change log: the log name {name:?} is not lower-case letters, digits and `_` (D250)"
+        );
+        declare(&mut self.logs, name, title.into());
         self
     }
 
@@ -631,8 +640,17 @@ impl<A> ChangeLog<A> {
     /// list, on the entry page and in the history, and an option of the `event` filter. An
     /// event that is not declared shows its stored name. `created`, `updated` and `deleted`
     /// keep their own texts.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not lower-case letters, digits and `_` starting with a letter, at most 64
+    /// characters ([`xitekit_core::change_log_name`], D250 item 1): a configuration error.
     pub fn event(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
         let name = name.into();
+        assert!(
+            xitekit_core::change_log_name(&name),
+            "change log: the event name {name:?} is not lower-case letters, digits and `_` (D250)"
+        );
         if ChangeEvent::parse(&name).is_none() {
             declare(&mut self.events, name, title.into());
         }

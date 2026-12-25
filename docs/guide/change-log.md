@@ -98,11 +98,13 @@ ChangeLog::new(|a: &Admin| a.can("changelog.view"))
 ```
 
 - `log` limits the list, the entry page and the history. An entry of another log, or of none,
-  is the same `404` as an unknown one. Without `log` every log is read. Give logs and events
-  names that differ by more than case: MySQL's default collations compare without it.
+  is the same `404` as an unknown one. Without `log` every log is read.
 - An own event is written with `spatie::activitylog::record::<Item>(&log, key, "published",
   old, new, scope)`; with `old` and `new` empty it is a note. An undeclared event shows its
   stored name, so keep data out of event names.
+- Names of own events and logs are lower-case letters, digits and `_`, starting with a letter,
+  at most 64 (D250, `xitekit_core::change_log_name`). `record` refuses another event name and a
+  `LOG` of that kind, writing nothing; `ChangeLog::event` and `::log` panic on one.
 - An own event that stores changes shows only to an actor who sees one of its fields, as an
   update does. A note has nothing to hide and shows to everyone who reaches the record.
 - `reach` reads a column the application added to the table and fills on every write. It

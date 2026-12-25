@@ -679,3 +679,55 @@ async fn the_reach_of_the_entry_narrows_every_surface() {
     )
     .await;
 }
+
+/// The item under a log name outside D250's names.
+#[model(table = "items", morph = "loose_item")]
+pub struct LooseItem {
+    /// Primary key.
+    pub id: i64,
+    /// Name.
+    pub name: String,
+}
+
+impl ChangeLogged for LooseItem {
+    const LOG: Option<&'static str> = Some("Loose items");
+}
+
+#[laravel::test]
+async fn a_name_outside_the_own_event_pattern_is_refused_and_writes_nothing() {
+    run(async || {
+        let item = alpha().await?;
+        let before = rows().await?.len();
+        for event in ["Put on sale", "published\n", "Published", "", "1st"] {
+            assert!(
+                note(&item, event, json!({}), json!({})).await.is_err(),
+                "{event:?}"
+            );
+        }
+        let log = laravel::resolve::<ActivityLog>().await?;
+        let loose = record::<LooseItem>(
+            &log,
+            item.id,
+            "published",
+            Map::new(),
+            Map::new(),
+            Map::new(),
+        );
+        assert!(loose.await.is_err());
+        assert_eq!(rows().await?.len(), before);
+        Ok(())
+    })
+    .await;
+}
+
+#[test]
+#[should_panic(expected = "the event name")]
+fn a_reader_refuses_an_event_name_outside_the_pattern() {
+    let _ = reader().event("Put on sale", "Put on sale");
+}
+
+#[test]
+#[should_panic(expected = "the log name")]
+fn a_reader_refuses_a_log_name_outside_the_pattern() {
+    let _ = reader().log("Items", "Items");
+}
