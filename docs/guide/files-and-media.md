@@ -56,4 +56,5 @@ Serving media, signed media URLs, the media library redirect, file values and up
   field (`UPLOAD_REFUSED_MESSAGE`, the `en` text of `form.validation.upload_invalid`); moving a consumed file into
   the application's media storage and detaching the media a save leaves out stay the
   application's, unless it uses spatie-laravel-medialibrary with the `spatie-media` feature
-  (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](../spatie-packages.md)).
+  (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](../spatie-packages.md), also
+  for a disk per tenant).

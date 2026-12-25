@@ -1625,7 +1625,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots",
 ]
 
 [[package]]
@@ -1896,7 +1895,7 @@ dependencies = [
  "indexmap",
  "inertia-laravel-rust-macros",
  "jiff",
- "reqwest 0.13.5",
+ "reqwest",
  "serde",
  "serde_json",
  "tower-layer",
@@ -2223,7 +2222,7 @@ dependencies = [
  "laravel-rust-console",
  "laravel-rust-core",
  "laravel-rust-database",
- "laravel-rust-database-macros 0.5.0",
+ "laravel-rust-database-macros",
  "laravel-rust-events",
  "laravel-rust-feature",
  "laravel-rust-http",
@@ -2301,7 +2300,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95167722d1499e4e5715f947002f94a3a0a4e6187a3045ba0012b12a2b3b7b02"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2343,7 +2342,7 @@ dependencies = [
  "laravel-rust-core",
  "mime_guess",
  "percent-encoding",
- "reqwest 0.13.5",
+ "reqwest",
  "rustls",
  "serde",
  "serde_json",
@@ -2450,7 +2449,7 @@ dependencies = [
  "inventory",
  "jiff",
  "laravel-rust-core",
- "laravel-rust-database-macros 0.5.0",
+ "laravel-rust-database-macros",
  "mysql_async",
  "percent-encoding",
  "regex",
@@ -2475,23 +2474,11 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-database-macros"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53397cf3e3b2977a8f24a17d8dcab263aeb565dca682ca9e1b777cf97210ee42"
-dependencies = [
- "laravel-rust-macro-support 0.3.0",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "laravel-rust-database-macros"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1f8ab51829a995865c6867d745d1b25350d95958ed36e98bd8859d9fed86a6f0"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2583,7 +2570,7 @@ dependencies = [
  "num-bigint 0.5.1",
  "percent-encoding",
  "regex",
- "reqwest 0.13.5",
+ "reqwest",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -2608,18 +2595,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9f8074c32c8d6e9eddb111a02c66046689f40f8e2de586920417dd213ed7121"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "laravel-rust-macro-support"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a4827e5426a43d9b1bad3341b3016315ca52fce9855a7c011abffbcb60ca775"
-dependencies = [
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2642,7 +2618,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "160b2c5526f42d45a767b2b73b4880b6bb26e56c4061ad53da1a9e06805d137c"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2654,7 +2630,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "899e9513061f038e4bbed8c51d9379b2badb778d28dd50a45207236191188759"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "pluralizer",
  "proc-macro2",
  "quote",
@@ -2707,7 +2683,7 @@ dependencies = [
  "laravel-rust-database",
  "laravel-rust-queue-macros",
  "laravel-rust-redis",
- "reqwest 0.13.5",
+ "reqwest",
  "serde",
  "serde_json",
  "thiserror",
@@ -2723,7 +2699,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbfab13813635417235bedf52952c79b2f48f84b1bafeef1379027aa91f76505"
 dependencies = [
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2804,7 +2780,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be0487adbf60b6a4a0a55ba5245b81199f59d37f764b4deda1edb82d8c9a547d"
 dependencies = [
  "jiff",
- "laravel-rust-macro-support 0.5.0",
+ "laravel-rust-macro-support",
  "proc-macro2",
  "quote",
  "regex",
@@ -3606,6 +3582,7 @@ version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
@@ -3888,52 +3865,13 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "reqwest"
-version = "0.12.28"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "futures-channel",
- "futures-core",
- "futures-util",
- "http",
- "http-body",
- "http-body-util",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "js-sys",
- "log",
- "percent-encoding",
- "pin-project-lite",
- "quinn",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "sync_wrapper",
- "tokio",
- "tokio-rustls",
- "tower",
- "tower-http 0.6.11",
- "tower-service",
- "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "webpki-roots",
-]
-
-[[package]]
-name = "reqwest"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
@@ -3947,6 +3885,7 @@ dependencies = [
  "mime_guess",
  "percent-encoding",
  "pin-project-lite",
+ "quinn",
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
@@ -4105,7 +4044,6 @@ checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -4501,28 +4439,13 @@ dependencies = [
 
 [[package]]
 name = "spatie-image"
-version = "0.1.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a56cb4ce637ef55e2438327135ba2641d63c8f857a025d3c65dc10f247067bbb"
+checksum = "388ed39d2d54acdccd01897cee9358a653436af20ff7dbaa0d5fe6fe4ea5a885"
 dependencies = [
  "image",
- "spatie-image-optimizer 0.1.0",
+ "spatie-image-optimizer",
  "thiserror",
-]
-
-[[package]]
-name = "spatie-image-optimizer"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b9af41cc758adbcb80f579dc2ad982df1e9a4048e03a70ef4876b42679403fa"
-dependencies = [
- "file-format",
- "same-file",
- "tempfile",
- "thiserror",
- "tracing",
- "url",
- "wait-timeout",
 ]
 
 [[package]]
@@ -4542,9 +4465,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-activitylog"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9443ea4b0613b2416648a38773acd6f47bed7ff9f1af8eed9e74c791c94fc11"
+checksum = "32c6d9ccbb5780bcb606a908170335a6405b1f6306cebd6cc27e69f8b83005ee"
 dependencies = [
  "laravel-rust",
  "regex",
@@ -4557,9 +4480,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-medialibrary"
-version = "0.1.8"
+version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d83487ff871b229fe32ff0bbf816209957f09568eb182790b0b7b4c8e3034a6"
+checksum = "cac424be0bcb5c938c0655600922090851e7905227da70dd109fd2e72f023992"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -4567,11 +4490,12 @@ dependencies = [
  "futures-util",
  "image",
  "laravel-rust",
- "reqwest 0.12.28",
+ "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "spatie-image",
- "spatie-image-optimizer 1.0.3",
+ "spatie-image-optimizer",
  "spatie-laravel-package-tools",
  "tempfile",
  "thiserror",
@@ -4584,19 +4508,19 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-package-tools"
-version = "0.1.8"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "118dc169512ba22bb80f6fe2b9147dc96f3fb7a3db2d061831350b4c115ee7e3"
+checksum = "877f33653bdccd70b2d278df93b9994a0e262b669a441114c1841c4e7774edcd"
 dependencies = [
  "laravel-rust",
- "laravel-rust-database-macros 0.3.0",
+ "laravel-rust-database-macros",
 ]
 
 [[package]]
 name = "spatie-laravel-permission"
-version = "0.1.5"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b66dba93e7443c8a0901040aa293d7ee1fa6daad667ed881f7a57459f625250"
+checksum = "0debc44981e2531b75c26655f2e084379dad0f292fb393864776f59127d927b7"
 dependencies = [
  "laravel-rust",
  "serde",
@@ -4606,9 +4530,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-tags"
-version = "0.1.4"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a116d164fb42e2ee95fb838876ffb885971620f09e57d689921980c300aa358c"
+checksum = "51b57adf5a0ae487b7fdc874fd7cd4771553b4ff3952fa4af7ea47d9fc01d129"
 dependencies = [
  "laravel-rust",
  "serde",
@@ -4621,9 +4545,9 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-translatable"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57836bb10ff1c4ba443cd2400a6ba36e577a12d3550a041749f5961fe7763d4a"
+checksum = "a4ccd3715890d2e4051cca7fc038f263b60965cd8ea8bb075baedbfe71b6aa58"
 dependencies = [
  "laravel-rust",
  "serde",

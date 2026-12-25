@@ -17,17 +17,19 @@ XIT-133 the translatable bridge; XIT-134 the tags bridge.
 
 | Crate (crates.io) | Version checked | License | PHP compatibility |
 | --- | --- | --- | --- |
-| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.5 | MIT | Same tables and keys, teams included; PHP interop and PHP schema tests; can invalidate PHP's permission cache after changes (`PhpPermissionCache`) |
-| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.8 | MIT | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files: ID paths, conversion flags, responsive images, custom properties; PHP tests |
-| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.5 | MIT | A JSON column per attribute, as in PHP |
-| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.4 | MIT | Same `tags` / `taggables` tables; translatable names through the crate above |
-| `spatie-laravel-sluggable` ([repo](https://github.com/spatie/laravel-sluggable-rust)) | 0.1.1 | MIT | Model hooks, per-locale slugs, self-healing route keys |
+| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.8 | MIT | Same tables and keys, teams included; PHP interop and PHP schema tests; can invalidate PHP's permission cache after changes (`PhpPermissionCache`) |
+| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.14 | MIT | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files: ID paths, conversion flags, responsive images, custom properties; PHP tests |
+| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.6 | MIT | A JSON column per attribute, as in PHP |
+| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.6 | MIT | Same `tags` / `taggables` tables; translatable names through the crate above |
+| `spatie-laravel-activitylog` ([repo](https://github.com/spatie/laravel-activitylog-rust)) | 0.2.6 | MIT | The PHP package's v5 `activity_log` table; the change log ([`guide/change-log.md`](guide/change-log.md)) writes through it |
+| `spatie-laravel-sluggable` ([repo](https://github.com/spatie/laravel-sluggable-rust)) | 0.1.2 | MIT | Model hooks, per-locale slugs, self-healing route keys |
 
-All five crates have these in common:
+These crates have in common:
 
 - They depend on `laravel-rust` `<1.0` with the `database` feature; the versions above (the
-  bridges' minimums) require `>=0.3.0` (translatable `>=0.1`), and this workspace locks 0.5.0.
-- They depend on `spatie-laravel-package-tools`.
+  bridges' minimums) require `>=0.3.0`, and this workspace locks 0.5.0.
+- They depend on `spatie-laravel-package-tools`; the bridged ones require 0.1.10, so they
+  move together: a lower release of one does not build beside the others.
 - They register through a service provider.
 - They require Rust 1.99, the same as this workspace.
 
@@ -185,6 +187,30 @@ A refused file is a `422` under its item and loses no upload. The field's `accep
 - type, size and extension refusals before consume;
 - signed URLs and their expiry;
 - thumbnails.
+
+#### Disks resolved at run time
+
+One `media` table can hold files on disks the configuration does not name, such as a disk
+each tenant connects. The application implements `spatie_medialibrary::DiskProvider` and gives
+it to the library (`library.disk_provider(..)`); `MediaField` saves through it unchanged. What
+the provider must keep to:
+
+- **`pin(name)`** returns the name stored on a new row. Here the library's disk (`media`, say)
+  becomes the current tenant's own, such as `tenant-7`. Take the tenant from the server's
+  context of the request or job, never from a value the client sent.
+- **`resolve(name)`** gets a stored name, also in queued jobs where no request exists, and
+  must always lead to the same place. A tenant that changes its storage gets a new name; old
+  rows keep theirs. Refuse a name it does not know.
+- **Pass the configuration's disks through.** The save reads each temporary upload through the
+  same provider, by the name of the uploads' disk (`local` by default): `resolve` must answer
+  `storage::disk(name)` for it, or every save fails.
+- The credentials of a tenant's disk are the application's to keep encrypted, and never belong
+  in the row, a log or a payload. An endpoint a tenant types is an address the server will
+  call: allow only public hosts over HTTPS.
+- URLs: `MediaField::existing` asks the disk for each file's URL and fails when it has none. A
+  disk built at run time on a local folder needs a custom `UrlGenerator`, a private one
+  `temporary_urls` or its own generator. Private media go out through the application's own route
+  ([`guide/files-and-media.md`](guide/files-and-media.md)), with `response_async`.
 
 ### XIT-133: translatable bridge
 

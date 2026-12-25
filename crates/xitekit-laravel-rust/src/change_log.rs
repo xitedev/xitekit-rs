@@ -497,6 +497,9 @@ pub struct ChangeLog<A> {
     unregistered: Option<Check<A>>,
     subjects: Vec<ChangeLogSubject<A>>,
     causers: Option<ChangeLogCausers<A>>,
+    logs: Vec<(String, String)>,
+    events: Vec<(String, String)>,
+    reach: Option<ReachOf<A>>,
 }
 
 /// One entry as stored.
@@ -506,6 +509,8 @@ struct Entry {
     kind: String,
     subject_id: String,
     event: ChangeEvent,
+    /// The stored name of an event other than the three of D249; `event` is then `Updated`.
+    named: Option<String>,
     causer: Option<(String, String)>,
     old: Map<String, JsonValue>,
     new: Map<String, JsonValue>,
@@ -541,6 +546,8 @@ fn text(key: &str, locale: &str) -> String {
         "ui.changes.event.deleted" => ("Deleted", "Видалено"),
         "ui.changes.event.updated" => ("Updated", "Змінено"),
         "ui.changes.filter.event" => ("Event", "Подія"),
+        // Not a key of the spec's dictionary: the filter shows only where `ChangeLog::log` is used.
+        "ui.changes.filter.log" => ("Log", "Журнал"),
         "ui.changes.filter.origin" => ("Source", "Джерело"),
         "ui.changes.filter.subject" => ("Record", "Запис"),
         "ui.changes.filter.type" => ("Record type", "Тип запису"),
@@ -568,6 +575,9 @@ impl<A> ChangeLog<A> {
             unregistered: None,
             subjects: Vec::new(),
             causers: None,
+            logs: Vec::new(),
+            events: Vec::new(),
+            reach: None,
         }
     }
 
@@ -605,6 +615,35 @@ impl<A> ChangeLog<A> {
     /// The causer store; without it every causer is "someone".
     pub fn causers(mut self, causers: ChangeLogCausers<A>) -> Self {
         self.causers = Some(causers);
+        self
+    }
+
+    /// Read only the entries of log `name` (the `log_name` column); call it again for more
+    /// logs. With two or more, the list has a `log` filter whose options are the `title`s, in
+    /// this order. The limit is part of the query on every surface, so an entry of another log
+    /// (or of none) is the same `404` as an unknown one. Without it every log is read.
+    pub fn log(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
+        declare(&mut self.logs, name.into(), title.into());
+        self
+    }
+
+    /// The title of the application's own event `name` (such as `published`), shown in the
+    /// list, on the entry page and in the history, and an option of the `event` filter. An
+    /// event that is not declared shows its stored name. `created`, `updated` and `deleted`
+    /// keep their own texts.
+    pub fn event(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
+        let name = name.into();
+        if ChangeEvent::parse(&name).is_none() {
+            declare(&mut self.events, name, title.into());
+        }
+        self
+    }
+
+    /// The entries `actor` reaches by columns of the activity table itself, such as a tenant
+    /// column the application added to it. It narrows every surface on top of the subjects'
+    /// own reach, entries of unregistered types included. Without it nothing is narrowed.
+    pub fn reach(mut self, reach: impl Fn(&A) -> Reach + Send + Sync + 'static) -> Self {
+        self.reach = Some(Arc::new(reach));
         self
     }
 
@@ -660,9 +699,19 @@ impl<A> ChangeLog<A> {
         for event in ["created", "updated", "deleted"] {
             events = events.option(event, text(&format!("ui.changes.event.{event}"), locale));
         }
+        for (name, title) in &self.events {
+            events = events.option(name.clone(), title.clone());
+        }
         let mut origins = select("origin");
         for origin in ORIGINS {
             origins = origins.option(origin, text(&format!("ui.changes.origin.{origin}"), locale));
+        }
+        if self.logs.len() > 1 {
+            let mut logs = select("log");
+            for (name, title) in &self.logs {
+                logs = logs.option(name.clone(), title.clone());
+            }
+            table = table.filter(logs);
         }
         table.filter(events).filter(origins).filter(
             Filter::text("subject")
@@ -674,6 +723,17 @@ impl<A> ChangeLog<A> {
     /// The SQL condition of D249 item 7: the entries `actor` may see.
     fn visible(&self, actor: &A, driver: db::Driver) -> Condition {
         let log = self.table.as_str();
+        // An update shows only with a field the actor sees (D249 item 7.5). So does an
+        // application's own event that stores changes; one that stores none is a plain note.
+        // An empty side (`{}`, PHP's `[]`) stores nothing.
+        let side = |path: &str| {
+            col(path).json_has_key() & !col(path).is_in(vec!["{}".to_owned(), "[]".to_owned()])
+        };
+        let no_field_needed = col(format!("{log}.event")).is_in(vec!["created", "deleted"])
+            | (col(format!("{log}.event")).ne("updated")
+                & !side("attribute_changes->old")
+                & !side("attribute_changes->attributes")
+                & !col("properties->xitekit->secretChanged").json_has_key());
         let mut shown = Vec::new();
         let unregistered = self.sees_unregistered(actor);
         for subject in self.readable(actor) {
@@ -699,7 +759,7 @@ impl<A> ChangeLog<A> {
             shown.push(
                 kind.clone()
                     & (in_reach | (gone.clone() & gone_shown.clone()))
-                    & (col(format!("{log}.event")).ne("updated") | has_field),
+                    & (no_field_needed.clone() | has_field),
             );
             if unregistered {
                 shown.push(kind & gone & !gone_shown);
@@ -718,7 +778,31 @@ impl<A> ChangeLog<A> {
 
     fn base(&self, actor: &A) -> laravel::Result<db::Builder> {
         let driver = db::default_connection()?.driver();
-        Ok(db::table(self.table.as_str()).filter(self.visible(actor, driver)))
+        let mut query = db::table(self.table.as_str()).filter(self.visible(actor, driver));
+        if !self.logs.is_empty() {
+            let names: Vec<String> = self.logs.iter().map(|(name, _)| name.clone()).collect();
+            query = query.filter(col(format!("{}.log_name", self.table)).is_in(names));
+        }
+        if let Some(reach) = &self.reach {
+            query = query.filter(reach(actor).conditions(&self.table));
+        }
+        Ok(query)
+    }
+
+    /// The text of an entry's event: the dictionary's for the three of D249, else the declared
+    /// title or the stored name.
+    fn event_text(&self, entry: &Entry, locale: &str) -> String {
+        match &entry.named {
+            None => text(
+                &format!("ui.changes.event.{}", entry.event.as_str()),
+                locale,
+            ),
+            Some(name) => self
+                .events
+                .iter()
+                .find(|(declared, _)| declared == name)
+                .map_or_else(|| name.clone(), |(_, title)| title.clone()),
+        }
     }
 
     async fn entries(&self, query: db::Builder) -> laravel::Result<Vec<Entry>> {
@@ -845,10 +929,13 @@ impl<A> ChangeLog<A> {
             );
             cells.insert(
                 "event".to_owned(),
-                Cell::new(entry.event.as_str()).text(text(
-                    &format!("ui.changes.event.{}", entry.event.as_str()),
-                    locale,
-                )),
+                Cell::new(
+                    entry
+                        .named
+                        .clone()
+                        .unwrap_or_else(|| entry.event.as_str().to_owned()),
+                )
+                .text(self.event_text(&entry, locale)),
             );
             cells.insert(
                 "subject".to_owned(),
@@ -977,6 +1064,7 @@ impl<A> ChangeLog<A> {
             base = match name.as_str() {
                 "type" => base.filter(col(format!("{log}.subject_type")).eq(value)),
                 "event" => base.filter(col(format!("{log}.event")).eq(value)),
+                "log" => base.filter(col(format!("{log}.log_name")).eq(value)),
                 "origin" => base.filter(origin_is(&value)),
                 "subject" => match value
                     .split_once(':')
@@ -1053,18 +1141,22 @@ impl<A> ChangeLog<A> {
                 seen.cells[name].clone(),
             ));
         }
-        let detail = Detail::new(
+        let mut detail = Detail::new(
             "change-log.show",
             seen.title,
             format!("/_xk/change-log/{id}"),
             id,
         )
-        .block(fields)
-        .block(
-            ChangesBlock::new("changes", seen.entry.event)
-                .title(text("ui.changes.title", locale))
-                .items(seen.items),
-        );
+        .block(fields);
+        // The block's `event` has only the three names of D249: an application's own event
+        // sends its changes as an update, and no block when it stores none.
+        if seen.entry.named.is_none() || !seen.items.is_empty() {
+            detail = detail.block(
+                ChangesBlock::new("changes", seen.entry.event)
+                    .title(text("ui.changes.title", locale))
+                    .items(seen.items),
+            );
+        }
         Ok(cache_control(
             crate::render(Page::detail(detail)).into_response(),
             "no-store",
@@ -1115,10 +1207,7 @@ impl<A> ChangeLog<A> {
                     .await?
                     .into_iter()
                     .map(|seen| {
-                        let event = text(
-                            &format!("ui.changes.event.{}", seen.entry.event.as_str()),
-                            locale,
-                        );
+                        let event = self.event_text(&seen.entry, locale);
                         let labels: Vec<&str> =
                             seen.items.iter().map(|i| i.label.as_str()).collect();
                         let line = if labels.is_empty() {
@@ -1193,6 +1282,14 @@ fn json_column(row: &db::Row, column: &str) -> laravel::Result<JsonValue> {
     }
 }
 
+/// Add `(name, title)`; a name declared again takes the new title.
+fn declare(list: &mut Vec<(String, String)>, name: String, title: String) {
+    match list.iter_mut().find(|(held, _)| *held == name) {
+        Some(held) => held.1 = title,
+        None => list.push((name, title)),
+    }
+}
+
 fn read_entry(row: &db::Row) -> laravel::Result<Entry> {
     let changes = json_column(row, "attribute_changes")?;
     let properties = json_column(row, "properties")?;
@@ -1222,17 +1319,16 @@ fn read_entry(row: &db::Row) -> laravel::Result<Entry> {
         .iter()
         .position(|name| *name == "subject_id")
         .ok_or_else(|| laravel::Error::msg("change log: no subject_id column"))?;
+    let stored = row.try_get::<Option<String>>("event")?;
+    let event = stored.as_deref().and_then(ChangeEvent::parse);
     Ok(Entry {
         id: row.try_get::<i64>("id")?,
         kind: row
             .try_get::<Option<String>>("subject_type")?
             .unwrap_or_default(),
         subject_id: key_text(row, subject_index)?,
-        event: row
-            .try_get::<Option<String>>("event")?
-            .as_deref()
-            .and_then(ChangeEvent::parse)
-            .unwrap_or(ChangeEvent::Updated),
+        event: event.unwrap_or(ChangeEvent::Updated),
+        named: stored.filter(|name| event.is_none() && !name.is_empty()),
         causer,
         old: object(&changes["old"]),
         new: object(&changes["attributes"]),
