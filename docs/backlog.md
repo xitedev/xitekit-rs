@@ -225,6 +225,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-161 | Server texts in the request's language (XIT-580): `xitekit_core::lang` (`text`, `choice`, `set_translator`), adapter `XitekitServiceProvider` (`lang/uk.json`, translator over laravel-rust `lang`), validation, refusal, auth-flow, upload, error-page and MCP-profile texts; protocol and MCP JSON-RPC texts stay English | P2 | laravel-rust 0.5 | XIT-580 |
 | RS-162 | Runtime media disks and named activity logs (XIT-581, #219): activitylog `=0.2.6` and newer spatie minimums, `DiskProvider` test and docs, `ChangeLog::log`/`event`/`reach`, `ChangeLogged::LOG`, request-id skip in the leak scan; release 1.8.2 | P2 | laravel-rust 0.5 | XIT-581 |
 | RS-163 | Spec 1.10.0 (D250): repin, `change_log_name`, `record`/`LOG`/`ChangeLog::event`/`log` refuse names outside `ownEvent` | P2 | spec 1.10.0 | XIT-583 |
+| RS-164 | A client metadata document may list grant and response types this server does not have, as long as ours are among them; release 1.8.3 | P1 | RS-152 | XIT-585 |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
@@ -1331,3 +1332,40 @@ as `widgets` below the sections.
 - Machine checks that activity text names no hidden value: the builder cannot know; it is an
   application duty, stated in the docs (spec `docs/security.md`, D77 item 6).
 
+## RS-164 — Client metadata documents with other grant types (XIT-585)
+
+- **Priority:** P1. **Dependencies:** RS-152. **Breaking:** no (behaviour note in `CHANGELOG.md`).
+- **Status:** Done (XIT-585).
+
+### Context
+
+An agent has one client metadata document for every MCP server it talks to. A widely used agent
+added `urn:ietf:params:oauth:grant-type:jwt-bearer` to `grant_types` beside
+`authorization_code` and `refresh_token`. `cimd::parse_document` refused any type outside ours
+(`DocumentRefusal::Types`), so `GET /oauth/authorize` answered the `400` page and nobody could
+connect that agent. `grant_types` says what the client may use somewhere (RFC 7591 §2), not what
+it asks of this server; the authorization server metadata already names the types served here.
+
+### Scope
+
+1. `parse_document`: `grant_types` absent, or an array of strings with `authorization_code`;
+   `response_types` absent, or an array of strings with `code`. Other entries are ignored.
+   Anything else is `DocumentRefusal::Types`; this tightens lists without ours, such as `[]` or
+   only `refresh_token`, which passed before.
+2. Tests: a document in the present shape of that agent (unit, and the demo's flow from consent to
+   token); documents without our types and malformed lists refused; `jwt-bearer` at the token
+   endpoint still `unsupported_grant_type`.
+3. Release 1.8.3 prepared (tag and publishing are the owner's).
+
+### Security
+
+- The other types are neither stored nor served: `ClientDocument` has no field for them,
+  the token endpoint accepts only `authorization_code` and `refresh_token`, the authorize
+  endpoint only `response_type=code`, and the server metadata is unchanged.
+- Every other document rule stays: `client_id` equal to the URL, redirect URIs, `none` as the
+  only authentication method, size, SSRF guard, sign-in before the fetch. Spec D243 items 4 and 5
+  name no rule on these two lists, so no spec change.
+
+### Not in scope
+
+- Serving the JWT bearer grant.

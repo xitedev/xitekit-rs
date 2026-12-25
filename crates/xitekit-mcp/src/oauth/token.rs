@@ -280,6 +280,11 @@ mod tests {
             err("grant_type=password"),
             OAuthErrorCode::UnsupportedGrantType
         );
+        // A client document may list this grant; the token endpoint still refuses it.
+        assert_eq!(
+            err("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=a.b.c"),
+            OAuthErrorCode::UnsupportedGrantType
+        );
         assert_eq!(err("code=c"), OAuthErrorCode::InvalidRequest);
         assert_eq!(
             err("grant_type=refresh_token&refresh_token=a&refresh_token=b"),

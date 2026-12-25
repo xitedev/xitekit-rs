@@ -48,7 +48,8 @@ pub enum DocumentRefusal {
     RedirectUris,
     /// `token_endpoint_auth_method` other than `none` (a CIMD client is public).
     AuthMethod,
-    /// `grant_types` or `response_types` outside ours.
+    /// `grant_types` without `authorization_code`, `response_types` without `code`, or either
+    /// not an array of strings. Other types beside ours are ignored.
     Types,
 }
 
@@ -91,13 +92,13 @@ pub fn parse_document(url: &str, body: &[u8]) -> Result<ClientDocument, Document
         Some(method) if method.as_str() == Some("none") => {}
         Some(_) => return Err(DocumentRefusal::AuthMethod),
     }
-    let within = |key: &str, ours: &[&str]| match object.get(key) {
+    // One document serves every server the client talks to, so it may list types we do not
+    // have. They are dropped here; the authorize and token endpoints accept only ours.
+    let lists = |key: &str, ours: &str| match object.get(key) {
         None => true,
-        some => strings(some).is_some_and(|values| values.iter().all(|v| ours.contains(v))),
+        some => strings(some).is_some_and(|values| values.contains(&ours)),
     };
-    if !within("grant_types", &["authorization_code", "refresh_token"])
-        || !within("response_types", &["code"])
-    {
+    if !lists("grant_types", "authorization_code") || !lists("response_types", "code") {
         return Err(DocumentRefusal::Types);
     }
     let client_uri = object
@@ -220,6 +221,27 @@ mod tests {
     }
 
     #[test]
+    fn types_not_served_are_ignored_beside_ours() {
+        // The document of an agent that also speaks to servers with other grants.
+        let parsed = parse_document(
+            URL,
+            &doc(json!({
+                "grant_types": [
+                    "authorization_code",
+                    "refresh_token",
+                    "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                ],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            })),
+        )
+        .unwrap();
+        // Nothing of the other types is kept: the same client as without them.
+        assert_eq!(parsed, parse_document(URL, &doc(json!({}))).unwrap());
+        assert!(parse_document(URL, &doc(json!({"response_types": ["token", "code"]}))).is_ok());
+    }
+
+    #[test]
     fn bad_documents() {
         let refused = |extra: Value| parse_document(URL, &doc(extra)).unwrap_err();
         assert_eq!(
@@ -255,14 +277,21 @@ mod tests {
             refused(json!({"token_endpoint_auth_method": null})),
             DocumentRefusal::AuthMethod
         );
-        assert_eq!(
-            refused(json!({"grant_types": ["implicit"]})),
-            DocumentRefusal::Types
-        );
-        assert_eq!(
-            refused(json!({"response_types": ["token"]})),
-            DocumentRefusal::Types
-        );
+        for types in [
+            json!({"grant_types": ["implicit"]}),
+            json!({"grant_types": ["refresh_token"]}),
+            json!({"grant_types": ["urn:ietf:params:oauth:grant-type:jwt-bearer"]}),
+            json!({"grant_types": []}),
+            json!({"grant_types": null}),
+            json!({"grant_types": "authorization_code"}),
+            json!({"grant_types": ["authorization_code", 5]}),
+            json!({"response_types": ["token"]}),
+            json!({"response_types": ["code token"]}),
+            json!({"response_types": []}),
+            json!({"response_types": ["code", null]}),
+        ] {
+            assert_eq!(refused(types.clone()), DocumentRefusal::Types, "{types}");
+        }
         assert_eq!(
             parse_document(URL, b"[]").unwrap_err(),
             DocumentRefusal::NotObject

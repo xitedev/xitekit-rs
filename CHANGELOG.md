@@ -4,6 +4,8 @@
 
 Conforms to xitekit-spec 1.10.0 (pinned at 23ded45, D250).
 
+- Fixed (XIT-585): an MCP agent whose client metadata document lists a grant type this server does not have (such as `urn:ietf:params:oauth:grant-type:jwt-bearer`) beside `authorization_code` got a `400` page at `/oauth/authorize` and could not connect. `grant_types` now has to hold `authorization_code` and `response_types` `code`, when present; other types are ignored, neither stored nor served, and `/oauth/token` still answers `unsupported_grant_type` for such a grant.
+- Behaviour (XIT-585): a client metadata document whose `grant_types` lacks `authorization_code` (only `refresh_token`, or an empty list) or whose `response_types` is empty is now refused; it was accepted before.
 - Repin xitekit-spec 1.10.0 (XIT-583); `xitekit_core::SPEC_VERSION` is `1.10.0`. D250 takes up what 1.8.2 did beyond D249: own events, notes, named logs and the `log` filter are now in the spec, so the "Beyond the spec" note of 1.8.2 no longer applies.
 - Behaviour (XIT-583): the declared logs of `ChangeLog::log` and the `log` filter compare `log_name` byte for byte (D250 item 6); on MySQL and MariaDB through `CAST(.. AS BINARY)`, so a case-insensitive collation no longer reads log `Orders` for `orders`.
 - Feature (XIT-583): `xitekit_core::change_log_name` checks a name of an own event or a log against D250 (`^[a-z][a-z0-9_]{0,63}$`).

@@ -17,6 +17,8 @@ use crate::users::DEMO_PASSWORD;
 const ADMIN: &str = "admin@example.test";
 const VIEWER: &str = "viewer@example.test";
 const CLIENT: &str = "https://agent.example.com/client.json";
+const ASSERTION: &str = "https://assertion.example.com/client.json";
+const JWT_BEARER: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const REDIRECT: &str = "https://agent.example.com/callback";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const RESOURCE: &str = "https://demo.example.test/mcp";
@@ -51,7 +53,8 @@ fn document(client_id: &str, redirects: &[&str]) -> Value {
 }
 
 /// The agents' metadata documents: `agent` lists [`REDIRECT`], `trusted` is on the demo's
-/// trusted list, `local` lists only a loopback redirect, `missing` answers 404, `moved`
+/// trusted list, `assertion` also lists a grant type this server does not have, `implicit` lists
+/// only such types, `local` lists only a loopback redirect, `missing` answers 404, `moved`
 /// redirects.
 async fn documents(app: &Application) -> HttpFake {
     app.scope(async || {
@@ -116,6 +119,17 @@ async fn documents(app: &Application) -> HttpFake {
                     &["https://elsewhere.example.com/callback"],
                 ),
             )
+            .with(ASSERTION, {
+                let mut wide = document(ASSERTION, &[REDIRECT]);
+                wide["grant_types"] = json!(["authorization_code", "refresh_token", JWT_BEARER]);
+                wide["response_types"] = json!(["code"]);
+                wide
+            })
+            .with("https://implicit.example.com/client.json", {
+                let mut other = document("https://implicit.example.com/client.json", &[REDIRECT]);
+                other["grant_types"] = json!(["implicit", JWT_BEARER]);
+                other
+            })
             .with("https://missing.example.com/client.json", 404)
             .with(
                 "https://moved.example.com/client.json",
@@ -423,6 +437,49 @@ async fn an_agent_signs_in_through_the_consent_page() {
 }
 
 #[laravel::test]
+async fn an_agent_listing_other_grants_connects_but_cannot_use_them() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let state = consent(&app, &mut admin, &authorize_url(ASSERTION, REDIRECT, "")).await;
+    assert_eq!(state["client"]["clientHost"], "assertion.example.com");
+    let approved = decide(
+        &app,
+        &mut admin,
+        json!({"request": state["request"], "decision": "approve", "level": "write",
+               "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await;
+    approved.assert_ok();
+    let code = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
+
+    let refused = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", JWT_BEARER),
+            ("client_id", ASSERTION),
+            ("assertion", "a.b.c"),
+        ])
+        .await;
+    refused.assert_status(400);
+    assert_eq!(refused.json()["error"], "unsupported_grant_type");
+
+    let exchanged = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("client_id", ASSERTION),
+            ("code", code.as_str()),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", VERIFIER),
+        ])
+        .await;
+    exchanged.assert_ok();
+    assert!(exchanged.json()["access_token"].is_string());
+}
+
+#[laravel::test]
 async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
     let directory = tempfile::TempDir::new().unwrap();
     let app = demo(directory.path()).await;
@@ -434,6 +491,7 @@ async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
         authorize_url("xkmcp_client_unknownunknownunknow", REDIRECT, ""),
         authorize_url(CLIENT, "https://evil.example.com/callback", ""),
         authorize_url("https://missing.example.com/client.json", REDIRECT, ""),
+        authorize_url("https://implicit.example.com/client.json", REDIRECT, ""),
         authorize_url("https://moved.example.com/client.json", REDIRECT, ""),
         authorize_url("https://private.example.com/client.json", REDIRECT, ""),
         authorize_url("https://mixed.example.com/client.json", REDIRECT, ""),
@@ -446,6 +504,8 @@ async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
         assert_eq!(response.status().as_u16(), 400, "{url}");
         assert!(response.header("location").is_none(), "{url}");
     }
+    // Fetched, then refused for its types.
+    http.assert_sent(|sent| sent.url() == "https://implicit.example.com/client.json");
     // Hosts that resolve to a private address are never fetched, and a redirect is never
     // followed: the agent's document was fetched once (for the unregistered redirect above).
     http.assert_not_sent(|sent| {

@@ -151,6 +151,7 @@ Keep the whole surface behind one switch (the demo's `DEMO_MCP`), so a deploymen
 - Call `tokens::revoke_all(&owner)`, with `tokens::Owner::of(AppMcp::USER_TYPE, &user)`, when a password is changed or reset, when the second factor is reset or turned off, and when the actor is blocked or deleted. `user()` returning `None` only refuses requests: a token works again once the actor is let back in.
 - Register the console commands with `.with_commands(|commands, _| mcp::console::register(commands))`, and schedule `schedule.command("mcp:prune").hourly()`.
 - The server has no dynamic client registration (DCR) endpoint. An agent that does not support client ID metadata documents uses a pre-registered client: `mcp:client:create "Agent" --redirect-uri https://agent.example.com/callback [--confidential]`. A confidential client's secret is printed once. `mcp:client:disable CLIENT_ID` stops its tokens at once.
+- A client metadata document may list grant types this server does not have, such as `urn:ietf:params:oauth:grant-type:jwt-bearer`, as long as `authorization_code` is among them. The same goes for `response_types` and `code`. The others are ignored: `/oauth/token` answers `unsupported_grant_type` for such a grant.
 
 ## 6. Pages in the renderer
 
