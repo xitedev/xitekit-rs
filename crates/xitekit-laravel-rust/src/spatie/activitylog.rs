@@ -56,7 +56,9 @@ pub trait ChangeLogged: spatie_activitylog::Model {
     const IGNORE: &'static [&'static str] = &[];
     /// The log the model's entries go to (the `log_name` column), which
     /// [`ChangeLog::log`](crate::change_log::ChangeLog::log) reads by. Without it, the
-    /// package's `default_log_name`.
+    /// package's `default_log_name`. Either must be a D250 name ([`change_log_name`]) to be read
+    /// by `ChangeLog::log`; a `LOG` that is not one is refused when the entry is written, the
+    /// configured default is not checked.
     const LOG: Option<&'static str> = None;
 
     /// The scope snapshot written into `properties.xitekit.scope` (D249 item 7.3): the scope
@@ -90,7 +92,7 @@ pub fn log_options<M: ChangeLogged>() -> LogOptions {
 ///
 /// # Errors
 ///
-/// A [`ChangeLogged::LOG`] that is not lower-case letters, digits and `_` ([`change_log_name`],
+/// A [`ChangeLogged::LOG`] that is not a D250 name ([`change_log_name`],
 /// D250): nothing is written, so the write fails.
 pub fn prepare<M: ChangeLogged>(
     model: &M,
@@ -127,7 +129,7 @@ fn check_log<M: ChangeLogged>() -> spatie_activitylog::Result<()> {
 
 fn refused(what: &str, name: &str) -> ActivityError {
     ActivityError::Framework(laravel::Error::msg(format!(
-        "change log: the {what} name {name:?} is not lower-case letters, digits and `_` (D250)"
+        "change log: the {what} name {name:?} is not lower-case letters, digits and `_`, starting with a letter, at most 64 characters (D250)"
     )))
 }
 

@@ -5,8 +5,9 @@
 Conforms to xitekit-spec 1.10.0 (pinned at 23ded45, D250).
 
 - Repin xitekit-spec 1.10.0 (XIT-583); `xitekit_core::SPEC_VERSION` is `1.10.0`. D250 takes up what 1.8.2 did beyond D249: own events, notes, named logs and the `log` filter are now in the spec, so the "Beyond the spec" note of 1.8.2 no longer applies.
+- Behaviour (XIT-583): the declared logs of `ChangeLog::log` and the `log` filter compare `log_name` byte for byte (D250 item 6); on MySQL and MariaDB through `CAST(.. AS BINARY)`, so a case-insensitive collation no longer reads log `Orders` for `orders`.
 - Feature (XIT-583): `xitekit_core::change_log_name` checks a name of an own event or a log against D250 (`^[a-z][a-z0-9_]{0,63}$`).
-- Behaviour (XIT-583): `spatie::activitylog::record` refuses an own event whose name is not lower-case letters, digits and `_` starting with a letter (64 at most), and `record` and the model hook refuse a `ChangeLogged::LOG` of that kind; nothing is written and the write fails. `ChangeLog::event` and `ChangeLog::log` panic on such a name, a configuration error. An application that writes an event such as `"Put on sale"` renames it (`put_on_sale`) and declares the title with `ChangeLog::event`.
+- Behaviour (XIT-583): `spatie::activitylog::record` refuses an own event whose name is not lower-case letters, digits and `_` starting with a letter (64 at most), and `record` and the model hook refuse a `ChangeLogged::LOG` of that kind; nothing is written and the write fails. `ChangeLog::event` and `ChangeLog::log` panic on such a name, a configuration error. An application that writes an event such as `"Put on sale"` or a log such as `price-list` renames it (`put_on_sale`, `price_list`) and declares the title with `ChangeLog::event` or `::log`. Rows already stored keep their old names: move them with an `UPDATE` of `activity_log.event` and `description`, or `log_name`, else an old log's rows drop out of a renamed `ChangeLog::log` and an old event shows its stored name.
 
 ## [1.8.2] - 2026-12-25
 

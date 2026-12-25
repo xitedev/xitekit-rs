@@ -77,6 +77,7 @@ async fn run(body: impl AsyncFnOnce() -> laravel::Result<()>) {
         })
         .with_events(|events, _| {
             observe::<Item>(events);
+            observe::<LooseItem>(events);
         })
         .create();
     app.command("migrate --no-interaction")
@@ -681,7 +682,7 @@ async fn the_reach_of_the_entry_narrows_every_surface() {
 }
 
 /// The item under a log name outside D250's names.
-#[model(table = "items", morph = "loose_item")]
+#[model(morph = "loose_item")]
 pub struct LooseItem {
     /// Primary key.
     pub id: i64,
@@ -692,6 +693,7 @@ pub struct LooseItem {
 impl ChangeLogged for LooseItem {
     const LOG: Option<&'static str> = Some("Loose items");
 }
+xitekit_laravel_rust::change_logged!(LooseItem);
 
 #[laravel::test]
 async fn a_name_outside_the_own_event_pattern_is_refused_and_writes_nothing() {
@@ -715,6 +717,22 @@ async fn a_name_outside_the_own_event_pattern_is_refused_and_writes_nothing() {
         );
         assert!(loose.await.is_err());
         assert_eq!(rows().await?.len(), before);
+        // The model hook refuses the log too, and the write fails with it.
+        db::default_connection()?
+            .schema()
+            .create("loose_items", |table| {
+                table.id();
+                table.string("name");
+            })
+            .await?;
+        let created: laravel::Result<()> = db::transaction(async |_| {
+            create!(LooseItem { name: "Loose" }).await?;
+            Ok(())
+        })
+        .await;
+        assert!(created.is_err());
+        assert_eq!(rows().await?.len(), before);
+        assert!(LooseItem::query().get().await?.is_empty());
         Ok(())
     })
     .await;

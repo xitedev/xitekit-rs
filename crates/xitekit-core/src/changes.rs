@@ -557,6 +557,16 @@ impl ChangesWire {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_change_log_name_is_the_own_event_pattern() {
+        assert!(change_log_name("a"));
+        assert!(change_log_name(&format!("a{}", "b".repeat(63))));
+        assert!(!change_log_name(&format!("a{}", "b".repeat(64))));
+        for name in ["", "_a", "1a", "é", "aé", "A", "a-b", "a b"] {
+            assert!(!change_log_name(name), "{name:?}");
+        }
+    }
+
     use super::*;
 
     #[test]
