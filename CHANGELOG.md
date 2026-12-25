@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+Media on disks resolved at run time and one activity log divided into named logs. Still on laravel-rust 0.5 and xitekit-spec 1.9.0. The Rust API is additive; read "Behaviour to adopt" for what the new spatie releases and the change log do differently.
+
+- Build: the spatie bridges move to the releases on `spatie-laravel-package-tools` 0.1.10: `spatie-laravel-activitylog` `=0.2.6` (was `=0.2.5`) and the minimums `spatie-laravel-medialibrary` 0.1.14, `spatie-laravel-permission` 0.1.8, `spatie-laravel-translatable` 0.1.6 and `spatie-laravel-tags` 0.1.6. This ends the pin that kept an application with `spatie-activitylog` from medialibrary 0.1.13 and later.
+- Media: medialibrary 0.1.14 brings `DiskProvider`, so one `media` table can hold files on disks an application resolves at run time, such as a disk per tenant. `MediaField` works with it unchanged; `crates/xitekit-laravel-rust/tests/spatie_media.rs` pins the save, the URLs, a changed disk and the removal. Docs: `docs/spatie-packages.md`, "Disks resolved at run time".
+- Feature: `ChangeLog::log(name, title)` reads only the named logs (`log_name`), in the query of every surface; with two or more logs the list has a `log` filter.
+- Feature: `ChangeLog::event(name, title)` names the application's own events. They show their title (undeclared ones their stored name) in the list, on the entry page and in the history, and declared ones are options of the `event` filter.
+- Feature: `ChangeLog::reach(..)` narrows the entries by columns of the activity table itself, such as a tenant column, entries of unregistered types included.
+- Feature: `ChangeLogged::LOG` sends a model's entries, and those of `record`, to a named log. `record` with an own event and empty `old` and `new` writes a note without changes.
+- Beyond the spec: D249 item 2 and `change-log.schema.json` know only the events `created`, `updated` and `deleted`, item 8 has no `log` filter and item 9 always sends a `changes` block. Own events, the `log` filter and a note's entry page without that block appear only where an application declares logs or writes own events, and wait for a decision in the spec. Until then another backend reading the same table may not show own events.
+- Testing: the leak scan (`assert_no_leak` and the case runner) skips an `X-Request-Id` that laravel-rust generated. Its 32 random hex digits held a short needle such as `1200` now and then and failed a sound case. An ID of any other shape is still scanned.
+
+### Behaviour to adopt
+
+- An application that names `spatie-laravel-activitylog` `=0.2.5` or a spatie crate below the minimums above in its own `Cargo.toml` moves it with this release. `spatie-laravel-sluggable`, which has no bridge, moves to 0.1.2 (0.1.1 does not build on package-tools 0.1.10). Code that names the type of `spatie_activitylog::service_provider()` or `spatie_medialibrary::service_provider()` writes `Package<Config>` (was `Package`); a package of the application's own on package-tools writes `Package::<MyPackage>::new(..)`.
+- permission 0.1.8: with teams, a role check by name also matches an assigned global role when a team role has the same name; the exact check of a single role refuses when both are assigned. Review role checks where a team role shares a global role's name.
+- medialibrary: new file names lose invisible characters (0.1.9); `spatie-image` goes from 0.1 to 1.0, with typed validation errors instead of `InvalidArgument` (0.1.11); remote downloads use reqwest 0.13, which verifies TLS with the system's certificates, so a slim container needs them installed (0.1.12); a conversion that meets a media renamed or moved meanwhile fails with `Error::Conflict` and is retried (0.1.14).
+- Change log: an entry whose event is not `created`, `updated` or `deleted` was shown as "Updated"; its `event` cell now holds the stored name. Such an entry that stores changes is absent for an actor who sees none of its fields, as an update is (it was shown without fields).
+
 ## [1.8.1] - 2026-12-24
 
 Server texts in the request's language (XIT-580); still on laravel-rust 0.5 and xitekit-spec 1.9.0. Additive: a patch by the version policy (`docs/compatibility.md`).

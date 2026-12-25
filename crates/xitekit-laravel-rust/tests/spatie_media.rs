@@ -11,7 +11,7 @@ use laravel::testing::{MakesConsoleRequests, MakesHttpRequests, TestRequest, Tes
 use serde_json::{Value, json};
 use std::future::Future;
 
-use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, service_provider};
+use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, ResolvedDisk, service_provider};
 use tempfile::TempDir;
 use xitekit_core::{Field, Form};
 use xitekit_laravel_rust::spatie::media::{MEDIA_COUNT_MESSAGE, MediaField, TEMPORARY_URL_TTL};
@@ -895,4 +895,109 @@ async fn a_save_that_rolls_back_keeps_the_files_of_the_media_it_detached() {
     })
     .await
     .unwrap();
+}
+
+type BoxFuture<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Seller disks of an application: the library's disk `media` is written to the seller's own
+/// place (here a folder of one storage) under a name the row keeps. Every other name, the
+/// disk of the temporary uploads among them, is a disk of the configuration.
+struct SellerDisks {
+    current: std::sync::Arc<std::sync::Mutex<&'static str>>,
+}
+
+impl spatie_medialibrary::DiskProvider for SellerDisks {
+    fn pin<'a>(&'a self, name: &'a str) -> BoxFuture<'a, spatie_medialibrary::Result<String>> {
+        let pinned = match name {
+            "media" => (*self.current.lock().unwrap()).to_owned(),
+            other => other.to_owned(),
+        };
+        Box::pin(async move { Ok(pinned) })
+    }
+
+    fn resolve<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, spatie_medialibrary::Result<ResolvedDisk>> {
+        Box::pin(async move {
+            Ok(if name.starts_with("seller-") {
+                ResolvedDisk::with_prefix(laravel::storage::disk("public")?, name)
+            } else {
+                ResolvedDisk::new(laravel::storage::disk(name)?)
+            })
+        })
+    }
+}
+
+#[laravel::test]
+async fn a_disk_provider_keeps_each_sellers_files_on_its_own_disk() {
+    let current = std::sync::Arc::new(std::sync::Mutex::new("seller-7"));
+    let mut library = library();
+    library.config.disk = "media".into();
+    library.disk_provider(SellerDisks {
+        current: current.clone(),
+    });
+    let setup = setup_with(library).await;
+    let (app, uploads) = (&setup.app, &setup.uploads);
+
+    let first = upload(app, "photos", png("Sunset.png"), None).await;
+    let saved = save(app, "photos", json!([{"token": token(&first)}]), &first).await;
+    saved.assert_ok();
+    let sunset = ids(&saved)[0];
+    assert_eq!(temporary_files(app, uploads).await, 0, "the upload is gone");
+
+    // The disk changes for new files only: the first file stays readable where it is.
+    *current.lock().unwrap() = "seller-7-b";
+    let second = upload(app, "photos", png("Beach.png"), Some(&saved)).await;
+    let saved = save(
+        app,
+        "photos",
+        json!([{"id": sunset}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let beach = ids(&saved)[1];
+
+    let (sunset_path, beach_path) = app
+        .scope(async || {
+            let library = laravel::resolve::<MediaLibrary>().await?;
+            let (sunset, beach) = (library.find(sunset).await?, library.find(beach).await?);
+            assert_eq!(
+                (sunset.disk.as_str(), beach.disk.as_str()),
+                ("seller-7", "seller-7-b")
+            );
+            Ok::<_, laravel::Error>((sunset.original_path, beach.original_path))
+        })
+        .await
+        .unwrap();
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        assert!(media_exists(&format!("seller-7/{sunset_path}"), "public").await);
+        assert!(media_exists(&format!("seller-7-b/{beach_path}"), "public").await);
+        let owner = owner();
+        let shown = field(&library, &owner, "photos").existing().await?;
+        let shown = serde_json::to_string(&shown).unwrap();
+        assert!(
+            shown.contains(&format!("/seller-7/{sunset_path}")),
+            "{shown}"
+        );
+        assert!(
+            shown.contains(&format!("/seller-7-b/{beach_path}")),
+            "{shown}"
+        );
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+
+    // Detaching removes the file from the disk it was written to.
+    save(app, "photos", json!([{"id": beach}]), &saved)
+        .await
+        .assert_ok();
+    app.scope(async || {
+        assert!(!media_exists(&format!("seller-7/{sunset_path}"), "public").await);
+        assert!(media_exists(&format!("seller-7-b/{beach_path}"), "public").await);
+    })
+    .await;
 }

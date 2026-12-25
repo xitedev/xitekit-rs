@@ -54,6 +54,10 @@ pub trait ChangeLogged: spatie_activitylog::Model {
     const JSON: &'static [&'static str] = &[];
     /// Attributes left out of the log, beyond `created_at` and `updated_at`.
     const IGNORE: &'static [&'static str] = &[];
+    /// The log the model's entries go to (the `log_name` column), which
+    /// [`ChangeLog::log`](crate::change_log::ChangeLog::log) reads by. Without it, the
+    /// package's `default_log_name`.
+    const LOG: Option<&'static str> = None;
 
     /// The scope snapshot written into `properties.xitekit.scope` (D249 item 7.3): the scope
     /// columns of the record, such as `{"team_id": 10}`, so an entry of a deleted record stays
@@ -66,7 +70,7 @@ pub trait ChangeLogged: spatie_activitylog::Model {
 /// The log options of a [`ChangeLogged`] model: every attribute, only dirty ones on update,
 /// nothing when nothing changed, without `created_at`, `updated_at` and [`ChangeLogged::IGNORE`].
 pub fn log_options<M: ChangeLogged>() -> LogOptions {
-    LogOptions::defaults()
+    let options = LogOptions::defaults()
         .log_all()
         .log_only_dirty()
         .dont_log_empty_changes()
@@ -74,7 +78,11 @@ pub fn log_options<M: ChangeLogged>() -> LogOptions {
             ["created_at", "updated_at"]
                 .into_iter()
                 .chain(M::IGNORE.iter().copied()),
-        )
+        );
+    match M::LOG {
+        Some(name) => options.use_log_name(name),
+        None => options,
+    }
 }
 
 /// The before-logging hook of a [`ChangeLogged`] model: secrets out, non-scalars out or
@@ -196,7 +204,9 @@ fn without_secrets(value: &Value) -> Value {
 /// [`ChangeLogged`] model `M` (D249 item 1): `old` and `new` are the record's attributes
 /// before and after (`created`: `old` empty; `deleted`: `new` empty), of the record of morph
 /// name `M::META.morph` with key `key`. Only changed attributes are kept on `updated`;
-/// nothing is written when none changed. Call it inside the write's transaction.
+/// nothing is written when none changed. Any other `event` is the application's own (name it
+/// with [`ChangeLog::event`](crate::change_log::ChangeLog::event)); with `old` and `new` empty
+/// it is a note without changes. Call it inside the write's transaction.
 ///
 /// # Errors
 ///
@@ -228,6 +238,10 @@ pub async fn record<M: ChangeLogged>(
         changes.insert("attributes".into(), Value::Object(after));
     }
     let secret_changed = clean(&mut changes, event, M::SECRET, M::JSON);
+    // The three events of D249 keep their sides even when empty; a note stores no changes.
+    if !matches!(event, "created" | "updated" | "deleted") {
+        changes.retain(|_, side| side.as_object().is_none_or(|side| !side.is_empty()));
+    }
     let mut xitekit = Map::new();
     xitekit.insert("v".into(), json!(1));
     xitekit.insert("origin".into(), json!(current_origin().as_str()));
@@ -240,7 +254,11 @@ pub async fn record<M: ChangeLogged>(
     if !scope.is_empty() {
         xitekit.insert("scope".into(), Value::Object(scope));
     }
-    log.activity()
+    let mut activity = log.activity();
+    if let Some(name) = M::LOG {
+        activity = activity.in_log(name);
+    }
+    activity
         .performed_on(spatie_activitylog::ModelRef::new(M::META.morph, key))
         .event(event)
         .with_changes(changes)

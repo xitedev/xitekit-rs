@@ -350,7 +350,8 @@ pub fn assert_no_leak(response: &TestResponse, needles: &[&str]) {
 
 /// The part of a header value the leak scan searches: the allowlists of a `Permissions-Policy`
 /// without its feature names (`microphone=()` is not a leaked `phone`), a CSP without its
-/// random `'nonce-…'` sources, any other header whole.
+/// random `'nonce-…'` sources, an `X-Request-Id` without an ID laravel-rust made up (32 random
+/// hex digits, which hold a short needle such as `1200` now and then), any other header whole.
 fn scanned_header(name: &str, value: &str) -> String {
     match name {
         "permissions-policy" => value
@@ -363,6 +364,14 @@ fn scanned_header(name: &str, value: &str) -> String {
             .filter(|token| !token.starts_with("'nonce-"))
             .collect::<Vec<_>>()
             .join(" "),
+        "x-request-id"
+            if value.len() == 32
+                && value
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            String::new()
+        }
         _ => value.to_owned(),
     }
 }
@@ -934,6 +943,12 @@ mod tests {
         );
         assert!(!permissions.contains("phone"));
         assert!(permissions.contains("tenant-b"));
+        let generated = super::scanned_header("x-request-id", "00f1200ab3c4d5e6f7a8b9c0d1e2f3a4");
+        assert_eq!(generated, "");
+        // An ID of any other shape is scanned whole.
+        for id in ["order-1200", "00F1200AB3C4D5E6F7A8B9C0D1E2F3A4", "1200"] {
+            assert_eq!(super::scanned_header("x-request-id", id), id);
+        }
         let csp = super::scanned_header(
             "content-security-policy",
             "default-src 'self'; script-src 'self' 'nonce-B0002xyz'; connect-src https://tenant-b.example",

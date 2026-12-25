@@ -31,13 +31,12 @@ hmac = "0.13"
 # HMAC-SHA1 of TOTP codes (RFC 6238 default; already in the tree through laravel-rust).
 sha1 = "0.11"
 # Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
-spatie-laravel-permission = { version = "0.1.5", optional = true }
-spatie-laravel-medialibrary = { version = "0.1.8", optional = true }
-spatie-laravel-translatable = { version = "0.1.5", optional = true }
-spatie-laravel-tags = { version = "0.1.4", optional = true }
-# Pinned below 0.2.6, which needs package-tools 0.1.10 and so newer medialibrary, translatable, tags
-# and permission releases than the bridges above use.
-spatie-laravel-activitylog = { version = "=0.2.5", optional = true }
+spatie-laravel-permission = { version = "0.1.8", optional = true }
+spatie-laravel-medialibrary = { version = "0.1.14", optional = true }
+spatie-laravel-translatable = { version = "0.1.6", optional = true }
+spatie-laravel-tags = { version = "0.1.6", optional = true }
+# Pinned exactly: the bridge implements its `ActivityModel` hooks. Read its changelog before a bump.
+spatie-laravel-activitylog = { version = "=0.2.6", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 # Warnings of `options::ModelOptions` (already in the tree through laravel-rust).
@@ -142,7 +141,7 @@ required-features = ["spatie-media"]
 
 [[test]]
 name = "change_log"
-required-features = ["spatie-activitylog"]
+required-features = ["spatie-activitylog", "testing"]
 
 [[test]]
 name = "spatie_translatable"

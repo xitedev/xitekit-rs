@@ -84,6 +84,30 @@ no record and every causer is "someone": write `Reach::All` for the bypass. Ever
 `Cache-Control: no-store`; refusals are bare (`403` without the log's ability, the same `404`
 for a hidden and an unknown entry).
 
+### Named logs, own events and a tenant column
+
+One `activity_log` table can hold several logs. `const LOG: Option<&'static str> =
+Some("orders");` in `ChangeLogged` sends a model's entries to the log `orders`.
+
+```rust,ignore
+ChangeLog::new(|a: &Admin| a.can("changelog.view"))
+    .log("orders", "Orders")           // only these logs are read
+    .log("payments", "Payments")       // two or more: the list has a `log` filter
+    .event("published", "Put on sale") // the application's own event and its title
+    .reach(|a: &Admin| Reach::team("tenant_id", a.tenant_id)) // a column of activity_log
+```
+
+- `log` limits the list, the entry page and the history. An entry of another log, or of none,
+  is the same `404` as an unknown one. Without `log` every log is read. Give logs and events
+  names that differ by more than case: MySQL's default collations compare without it.
+- An own event is written with `spatie::activitylog::record::<Item>(&log, key, "published",
+  old, new, scope)`; with `old` and `new` empty it is a note. An undeclared event shows its
+  stored name, so keep data out of event names.
+- An own event that stores changes shows only to an actor who sees one of its fields, as an
+  update does. A note has nothing to hide and shows to everyone who reaches the record.
+- `reach` reads a column the application added to the table and fills on every write. It
+  narrows entries of unregistered types too, and does not replace a subject's `reach`.
+
 ## History on a record page
 
 ```rust,ignore

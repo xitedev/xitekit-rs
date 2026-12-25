@@ -59,6 +59,12 @@ What the crates leave to the application, and the rules the types leave to the s
   changes. Entry `href`s to the subject's own page and the table export are not built, and the
   renderer pin that would hold back the `changes` block from an older renderer is not checked.
   Keys compare as text (`CAST(.. AS TEXT)`), so the record lookups of the list do not use an
-  index on an integer key. The writer bridge is pinned to `spatie-laravel-activitylog`
-  `=0.2.5` until the medialibrary and translatable crates build against
-  `laravel-package-tools` 0.1.10.
+  index on an integer key. The writer bridge is pinned to one release of
+  `spatie-laravel-activitylog` (`=0.2.6`), whose hooks it implements. The `changes` block of
+  an application's own event (`ChangeLog::event`) carries `event: "updated"`, because the
+  spec's block has only the three events; the entry's fields show its own title. An entry
+  stored without an event reads as an update. The package's table has no tenant column:
+  `ChangeLog::reach` needs one the application adds and fills.
+- `spatie::media::MediaField` has no disk of its own: the collection's disk, or the library's,
+  goes through the library's `DiskProvider`
+  ([`spatie-packages.md`](spatie-packages.md), "Disks resolved at run time").
