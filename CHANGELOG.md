@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-Conforms to xitekit-spec 1.10.0 (pinned at 23ded45, D250).
+## [1.8.3] - 2026-12-25
+
+MCP agents that list other grant types connect again (XIT-585), and xitekit-spec 1.10.0 (pinned at 23ded45, D250, XIT-583). Still on laravel-rust 0.5: a patch by the version policy (`docs/compatibility.md`). An application that writes its own change-log events or named logs reads the XIT-583 lines first: names outside the pattern are now refused.
 
 - Fixed (XIT-585): an MCP agent whose client metadata document lists a grant type this server does not have (such as `urn:ietf:params:oauth:grant-type:jwt-bearer`) beside `authorization_code` got a `400` page at `/oauth/authorize` and could not connect. `grant_types` now has to hold `authorization_code` and `response_types` `code`, when present; other types are ignored, neither stored nor served, and `/oauth/token` still answers `unsupported_grant_type` for such a grant.
 - Behaviour (XIT-585): a client metadata document whose `grant_types` lacks `authorization_code` (only `refresh_token`, or an empty list) or whose `response_types` is empty is now refused; it was accepted before.

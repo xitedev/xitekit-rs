@@ -5682,7 +5682,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "xitekit-core",
  "xitekit-laravel-rust",
@@ -5690,7 +5690,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-core"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "jsonschema",
  "laravel-rust-database",
@@ -5702,7 +5702,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-demo"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
@@ -5721,7 +5721,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-laravel-rust"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -5759,7 +5759,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-mcp"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",

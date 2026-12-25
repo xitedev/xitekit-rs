@@ -28,7 +28,7 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 | `1.8.0` | `1.9.0` | spec 1.9 (as 1.7.3; laravel-rust 0.5) |
 | `1.8.1` | `1.9.0` | spec 1.9 (as 1.8.0; server texts in the request's language) |
 | `1.8.2` | `1.9.0` | spec 1.9 (as 1.8.1; runtime media disks, named activity logs; own change-log events and the `log` filter go beyond D249) |
-| unreleased | `1.10.0` | spec 1.10 (D250: own events, notes and named logs; names outside `ownEvent` are refused) |
+| `1.8.3` | `1.10.0` | spec 1.10 (D250: own events, notes and named logs; names outside `ownEvent` are refused; MCP client documents may list other grant types) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
@@ -41,7 +41,7 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 | `1.0.0` | `0.2` |
 | `1.1.0` to `1.6.3` | `0.3` |
 | `1.7.0`, `1.7.1`, `1.7.2`, `1.7.3` | `0.4` |
-| `1.8.0`, `1.8.1`, `1.8.2` | `0.5` |
+| `1.8.0`, `1.8.1`, `1.8.2`, `1.8.3` | `0.5` |
 
 ## Version policy
 
@@ -74,7 +74,7 @@ As of 2026-12-25. Sources: this table, xitekit-vue `docs/compatibility.md`, xite
 | `1.7.0` | `1.7.1` | `1.6.0` | `1.1.0`, `1.2.0` |
 | `1.8.0` | — | — | — |
 | `1.9.0` | `1.7.3`, `1.8.0`, `1.8.1`, `1.8.2` | `1.7.0` | `1.3.0` |
-| `1.10.0` | unreleased | unreleased | — |
+| `1.10.0` | `1.8.3` | unreleased | — |
 
 ## Compatibility of later minors (D115)
 
