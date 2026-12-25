@@ -11,6 +11,7 @@ Media on disks resolved at run time and one activity log divided into named logs
 - Feature: `ChangeLog::reach(..)` narrows the entries by columns of the activity table itself, such as a tenant column, entries of unregistered types included.
 - Feature: `ChangeLogged::LOG` sends a model's entries, and those of `record`, to a named log. `record` with an own event and empty `old` and `new` writes a note without changes.
 - Beyond the spec: D249 item 2 and `change-log.schema.json` know only the events `created`, `updated` and `deleted`, item 8 has no `log` filter and item 9 always sends a `changes` block. Own events, the `log` filter and a note's entry page without that block appear only where an application declares logs or writes own events, and wait for a decision in the spec. Until then another backend reading the same table may not show own events.
+- Testing: the leak scan (`assert_no_leak` and the case runner) skips an `X-Request-Id` that laravel-rust generated. Its 32 random hex digits held a short needle such as `1200` now and then and failed a sound case. An ID of any other shape is still scanned.
 
 ### Behaviour to adopt
 
