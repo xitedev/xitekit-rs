@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.9.0/schema/change-log.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.10.0/schema/change-log.schema.json",
   "title": "ChangeLogEntry",
-  "description": "D249 item 2: one stored change-log entry, a row of the `activity_log` table in the spatie laravel-activitylog v5 layout, as JSON with the column names as keys (a storage format, not a wire payload: D248's redaction table leaves it out). `event` and `description` are the event; `subject_type` is the model's morph name; `attribute_changes` holds what changed, never a secret value (item 3); `properties.xitekit` is xitekit's own member and every other member of `properties` belongs to the application. Every backend writes entries a peer backend reads.",
+  "description": "D249 item 2: one stored change-log entry, a row of the `activity_log` table in the spatie laravel-activitylog v5 layout, as JSON with the column names as keys (a storage format, not a wire payload: D248's redaction table leaves it out). `event` and `description` are the event (one of the three model events, or since D250 an application's own); `subject_type` is the model's morph name; `attribute_changes` holds what changed, never a secret value (item 3); `properties.xitekit` is xitekit's own member and every other member of `properties` belongs to the application. Every backend writes entries a peer backend reads.",
   "type": "object",
   "required": [
     "id",
@@ -28,11 +28,18 @@
       "maxLength": 255
     },
     "description": {
-      "description": "The event name, as spatie writes it for model events.",
-      "enum": [
-        "created",
-        "updated",
-        "deleted"
+      "description": "The event name, as spatie writes it for model events: equal to `event` (`check:schema`).",
+      "anyOf": [
+        {
+          "enum": [
+            "created",
+            "updated",
+            "deleted"
+          ]
+        },
+        {
+          "$ref": "#/$defs/ownEvent"
+        }
       ]
     },
     "subject_type": {
@@ -53,10 +60,18 @@
       ]
     },
     "event": {
-      "enum": [
-        "created",
-        "updated",
-        "deleted"
+      "description": "D249 item 2: the model event; D250 item 1: or an application's own event.",
+      "anyOf": [
+        {
+          "enum": [
+            "created",
+            "updated",
+            "deleted"
+          ]
+        },
+        {
+          "$ref": "#/$defs/ownEvent"
+        }
       ]
     },
     "causer_type": {
@@ -200,6 +215,38 @@
         },
         "type": "object"
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "$ref": "#/$defs/ownEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "attribute_changes": {
+            "description": "D250 item 1: an own event stores each side it has, never an empty one; `{}` is a note without changes.",
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "minProperties": 1
+              },
+              "old": {
+                "type": "object",
+                "minProperties": 1
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
     }
   ],
   "$defs": {
@@ -252,6 +299,19 @@
         "queue",
         "system"
       ]
+    },
+    "ownEvent": {
+      "title": "ChangeLogOwnEvent",
+      "description": "D250 item 1: an application's own event: lower-case letters, digits and `_`, starting with a letter, at most 64 characters, never one of the three model events.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "not": {
+        "enum": [
+          "created",
+          "updated",
+          "deleted"
+        ]
+      }
     },
     "xitekit": {
       "title": "ChangeLogProperties",

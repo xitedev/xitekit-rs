@@ -546,7 +546,6 @@ fn text(key: &str, locale: &str) -> String {
         "ui.changes.event.deleted" => ("Deleted", "Видалено"),
         "ui.changes.event.updated" => ("Updated", "Змінено"),
         "ui.changes.filter.event" => ("Event", "Подія"),
-        // Not a key of the spec's dictionary: the filter shows only where `ChangeLog::log` is used.
         "ui.changes.filter.log" => ("Log", "Журнал"),
         "ui.changes.filter.origin" => ("Source", "Джерело"),
         "ui.changes.filter.subject" => ("Record", "Запис"),
@@ -622,8 +621,18 @@ impl<A> ChangeLog<A> {
     /// logs. With two or more, the list has a `log` filter whose options are the `title`s, in
     /// this order. The limit is part of the query on every surface, so an entry of another log
     /// (or of none) is the same `404` as an unknown one. Without it every log is read.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not lower-case letters, digits and `_` starting with a letter, at most 64
+    /// characters ([`xitekit_core::change_log_name`], D250 item 6): a configuration error.
     pub fn log(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
-        declare(&mut self.logs, name.into(), title.into());
+        let name = name.into();
+        assert!(
+            xitekit_core::change_log_name(&name),
+            "change log: the log name {name:?} is not lower-case letters, digits and `_`, starting with a letter, at most 64 characters (D250)"
+        );
+        declare(&mut self.logs, name, title.into());
         self
     }
 
@@ -631,8 +640,17 @@ impl<A> ChangeLog<A> {
     /// list, on the entry page and in the history, and an option of the `event` filter. An
     /// event that is not declared shows its stored name. `created`, `updated` and `deleted`
     /// keep their own texts.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not lower-case letters, digits and `_` starting with a letter, at most 64
+    /// characters ([`xitekit_core::change_log_name`], D250 item 1): a configuration error.
     pub fn event(mut self, name: impl Into<String>, title: impl Into<String>) -> Self {
         let name = name.into();
+        assert!(
+            xitekit_core::change_log_name(&name),
+            "change log: the event name {name:?} is not lower-case letters, digits and `_`, starting with a letter, at most 64 characters (D250)"
+        );
         if ChangeEvent::parse(&name).is_none() {
             declare(&mut self.events, name, title.into());
         }
@@ -781,7 +799,8 @@ impl<A> ChangeLog<A> {
         let mut query = db::table(self.table.as_str()).filter(self.visible(actor, driver));
         if !self.logs.is_empty() {
             let names: Vec<String> = self.logs.iter().map(|(name, _)| name.clone()).collect();
-            query = query.filter(col(format!("{}.log_name", self.table)).is_in(names));
+            let column = format!("{}.log_name", self.table);
+            query = query.filter(log_name(&column, driver).is_in(names));
         }
         if let Some(reach) = &self.reach {
             query = query.filter(reach(actor).conditions(&self.table));
@@ -1064,7 +1083,7 @@ impl<A> ChangeLog<A> {
             base = match name.as_str() {
                 "type" => base.filter(col(format!("{log}.subject_type")).eq(value)),
                 "event" => base.filter(col(format!("{log}.event")).eq(value)),
-                "log" => base.filter(col(format!("{log}.log_name")).eq(value)),
+                "log" => base.filter(log_name(&format!("{log}.log_name"), driver).eq(value)),
                 "origin" => base.filter(origin_is(&value)),
                 "subject" => match value
                     .split_once(':')
@@ -1257,6 +1276,18 @@ fn as_text(expression: &str, driver: db::Driver) -> String {
         "TEXT"
     };
     format!("CAST({expression} AS {text})")
+}
+
+/// A log name compared byte for byte (D250 item 6): a case-insensitive MySQL collation would
+/// read log `Orders` for `orders`.
+fn log_name(column: &str, driver: db::Driver) -> db::Expr {
+    if matches!(driver, db::Driver::MySql | db::Driver::MariaDb) {
+        db::expr(db::raw!(db::AssertSqlSafe(format!(
+            "CAST({column} AS BINARY)"
+        ))))
+    } else {
+        db::expr(db::raw!(db::AssertSqlSafe(column.to_owned())))
+    }
 }
 
 /// `column` (as text) is one of `ids`.

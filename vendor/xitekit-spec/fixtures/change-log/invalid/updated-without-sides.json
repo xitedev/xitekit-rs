@@ -1,0 +1,20 @@
+{
+  "attribute_changes": {},
+  "batch_uuid": null,
+  "causer_id": 2,
+  "causer_type": "user",
+  "created_at": "2026-12-01T10:00:00Z",
+  "description": "updated",
+  "event": "updated",
+  "id": 8,
+  "log_name": "orders",
+  "properties": {
+    "xitekit": {
+      "origin": "ui",
+      "v": 1
+    }
+  },
+  "subject_id": 3,
+  "subject_type": "item",
+  "updated_at": "2026-12-01T10:00:00Z"
+}

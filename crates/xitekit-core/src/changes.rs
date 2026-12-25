@@ -36,6 +36,28 @@ pub const MAX_CHANGE_ITEMS: usize = 200;
 /// Longest display text of a stored value, in code points (D249 item 10).
 pub const MAX_CHANGE_TEXT: usize = 1000;
 
+/// D250 items 1 and 6: whether `name` may name an application's own change-log event or a log
+/// (`change-log.schema.json#/$defs/ownEvent`): lower-case ASCII letters, digits and `_`, starting
+/// with a letter, at most 64 characters. An own event is also none of `created`, `updated` and
+/// `deleted`, which the caller checks.
+///
+/// ```
+/// use xitekit_core::change_log_name;
+///
+/// assert!(change_log_name("price_checked"));
+/// assert!(!change_log_name("Put on sale"));
+/// assert!(!change_log_name("published\n"));
+/// ```
+#[must_use]
+pub fn change_log_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    (1..=64).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
 /// Whether an attribute name is secret by name alone (D249 item 3, `changeLogSecret`): the
 /// name is normalized (acronym and camelCase runs split, lower-cased, every run of other
 /// characters one `_`) and is secret when one of its words is `password`, `passwd`,
@@ -535,6 +557,16 @@ impl ChangesWire {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_change_log_name_is_the_own_event_pattern() {
+        assert!(change_log_name("a"));
+        assert!(change_log_name(&format!("a{}", "b".repeat(63))));
+        assert!(!change_log_name(&format!("a{}", "b".repeat(64))));
+        for name in ["", "_a", "1a", "é", "aé", "A", "a-b", "a b"] {
+            assert!(!change_log_name(name), "{name:?}");
+        }
+    }
+
     use super::*;
 
     #[test]
