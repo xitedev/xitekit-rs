@@ -167,6 +167,9 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   default confirmation; `confirm: true` is refused when read.
 - **Time zone (D88).** `SharedProps::datetime(DatetimeSettings::new().time_zone("Europe/Kyiv")
   .hour_cycle(HourCycle::H23).date_style(DateStyle::Medium))`; zone names are checked by shape.
+  D252: `.locale("uk")` formats dates and times in another locale than the interface language
+  and `DateStyle::Numeric` shows `26.12.2026, 15:04`; locale tags are checked by shape
+  (`is_locale_tag`). Take both from the actor's stored setting or the app default.
 - **Brand version (D89).** `Layout::app().brand(..).brand_version("0.2.0+81a1f5a")`, sent on
   `app` layouts only (`for_auth` and `with_kind` drop it). Leave it out where the build should
   not be public.

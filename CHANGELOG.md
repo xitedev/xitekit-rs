@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+Pinned to xitekit-spec main `52af8cf` (D251, D252; version text 1.10.0).
+
+- Added (XIT-594, spec D252): `DatetimeSettings::locale(..)` sends `xk.datetime.locale`, the locale that formats dates and times apart from the interface language, and `DateStyle::Numeric` sends `dateStyle: "numeric"` (`26.12.2026` in `uk`). `is_locale_tag` checks `common.schema.json#/$defs/locale`; a bad tag fails serialization and reading. Additive: `DateStyle` and `DatetimeSettings` are `#[non_exhaustive]`, so a wildcard arm now also receives `Numeric`. Older renderers ignore `locale` and read `numeric` as `medium`.
 - Behaviour (XIT-590, spec D251 on xitekit-spec main): every command needs an icon. Serializing a `Command` built with the builders and no `.icon(..)` now fails with `command `<key>`: every command needs an icon, set it with `.icon(..)` (D251)`, also for a command hidden by `.can(..)` or `.visible_if(..)`, so a page with such a command is not sent to anyone. An empty icon counts as none. A command read from a payload stays exempt (also after the application changes it), and conformance adapters that rebuild commands from case input take the case's icon with `Command::icon_from_payload` (hidden). Before upgrading, give every `Command` an icon; on a phone the renderer shows one or two commands as icon buttons (xitekit-vue XIT-588).
 
 ## [1.8.3] - 2026-12-25
