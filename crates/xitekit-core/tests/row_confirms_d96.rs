@@ -15,8 +15,16 @@ fn table() -> Table {
         .column(Column::text("number"))
         .column(Column::text("phone").masked(Mask::phone(4)))
         .column(Column::text("margin").visible_if(false))
-        .command(Command::row_action("cancel", "Cancel").confirm("Cancel this order?"))
-        .command(Command::row_action("purge", "Purge").visible_if(false))
+        .command(
+            Command::row_action("cancel", "Cancel")
+                .icon("i-lucide-circle")
+                .confirm("Cancel this order?"),
+        )
+        .command(
+            Command::row_action("purge", "Purge")
+                .icon("i-lucide-circle")
+                .visible_if(false),
+        )
 }
 
 fn row() -> Row {
@@ -161,7 +169,11 @@ fn a_confirm_is_checked_again_when_its_row_is_sent() {
     let narrow = Table::new("orders")
         .column(Column::text("number").visible_if(false))
         .column(Column::text("status"))
-        .command(Command::row_action("cancel", "Cancel").confirm("Cancel this order?"));
+        .command(
+            Command::row_action("cancel", "Cancel")
+                .icon("i-lucide-circle")
+                .confirm("Cancel this order?"),
+        );
     let sent = narrow
         .visible_data(&TableData::new(
             vec![build()],
@@ -185,9 +197,13 @@ fn a_confirm_is_checked_again_when_its_row_is_sent() {
 fn only_commands_that_confirm_take_a_row_confirm() {
     let table = Table::new("orders")
         .column(Column::text("number"))
-        .command(Command::row_action("quick", "Quick").no_confirm())
-        .command(Command::row_link("open", "Open"))
-        .command(Command::row_action("archive", "Archive"));
+        .command(
+            Command::row_action("quick", "Quick")
+                .icon("i-lucide-circle")
+                .no_confirm(),
+        )
+        .command(Command::row_link("open", "Open").icon("i-lucide-circle"))
+        .command(Command::row_action("archive", "Archive").icon("i-lucide-circle"));
     for command in ["quick", "open"] {
         let mut called = false;
         let row = table

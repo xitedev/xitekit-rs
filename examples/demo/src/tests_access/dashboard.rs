@@ -213,7 +213,8 @@ fn command(button: &Value, adapter: Adapter) -> Command {
     let key = declared["key"].as_str().expect("button key");
     let title = declared["title"].as_str().expect("button title");
     let built = match declared["kind"].as_str() {
-        Some("link") => Command::link(key, title, declared["href"].as_str().expect("href")),
+        Some("link") => Command::link(key, title, declared["href"].as_str().expect("href"))
+            .icon_from_payload(declared["icon"].as_str()),
         Some("modal") => {
             let modal = &declared["modal"];
             let mut form = FormRef::new(modal["form"].as_str().expect("modal form"))
@@ -221,7 +222,7 @@ fn command(button: &Value, adapter: Adapter) -> Command {
             if modal["keyless"] == true {
                 form = form.keyless();
             }
-            Command::global_modal(key, title, form)
+            Command::global_modal(key, title, form).icon_from_payload(declared["icon"].as_str())
         }
         other => panic!("the adapter does not build `{other:?}` page commands"),
     };

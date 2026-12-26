@@ -662,7 +662,11 @@ fn demo_table() -> Table {
         .search(SearchSpec::fields(["name"]).placeholder("Search"))
         .sort("-id", ["id", "name", "price_amount"])
         .per_page(25)
-        .command(Command::link("create", "Create", "/admin/items/create").can("admin.items.manage"))
+        .command(
+            Command::link("create", "Create", "/admin/items/create")
+                .icon("i-lucide-circle")
+                .can("admin.items.manage"),
+        )
         .command(
             Command::row_modal("edit", "Edit", FormRef::new("admin.items.edit-form"))
                 .icon("heroicon-o-pencil")
@@ -670,6 +674,7 @@ fn demo_table() -> Table {
         )
         .command(
             Command::row_action("archive", "Archive")
+                .icon("i-lucide-circle")
                 .confirm("Archive this item?")
                 .can("admin.items.manage"),
         )
@@ -1064,7 +1069,11 @@ fn hidden_columns_never_reach_the_wire() {
             )
             .search(SearchSpec::fields(["name", "cost", "secret_key"]))
             .sort("-cost", ["name", "cost", "secret_key"])
-            .command(Command::row_action("archive", "Archive").can("admin.items.manage"))
+            .command(
+                Command::row_action("archive", "Archive")
+                    .icon("i-lucide-circle")
+                    .can("admin.items.manage"),
+            )
     };
     let data = || {
         let mut meta = TableMeta::paginate(1, 25, 1).sort("-cost");
@@ -1191,6 +1200,7 @@ fn command_fields_are_gated() {
             xitekit_core::CommandScope::Bulk,
             xitekit_core::CommandKind::Action,
         )
+        .icon("i-lucide-circle")
         .title("Reprice")
         .fields([
             Field::text("note").label("Note"),
@@ -1333,7 +1343,7 @@ fn unsafe_links_fail_closed() {
             ),
             (
                 "command",
-                serde_json::to_value(Command::link("c", "C", href)),
+                serde_json::to_value(Command::link("c", "C", href).icon("i-lucide-circle")),
             ),
             (
                 "redirect",
@@ -1851,9 +1861,9 @@ fn ranges_lengths_and_unique_items_fail_closed() {
         );
         assert!(serde_json::from_value::<Field>(wire).is_err());
 
-        let mut command = Command::link("go", "Go", "/go");
+        let mut command = Command::link("go", "Go", "/go").icon("i-lucide-circle");
         command.size = Some(size);
-        let mut wire = to_json(&Command::link("go", "Go", "/go"));
+        let mut wire = to_json(&Command::link("go", "Go", "/go").icon("i-lucide-circle"));
         wire["size"] = json!(size);
         refused(
             "command size",
@@ -1867,7 +1877,7 @@ fn ranges_lengths_and_unique_items_fail_closed() {
         let mut field = Field::text("a");
         field.size = Some(size);
         assert_valid("field", None, &to_json(&field));
-        let mut command = Command::link("go", "Go", "/go");
+        let mut command = Command::link("go", "Go", "/go").icon("i-lucide-circle");
         command.size = Some(size);
         assert!(serde_json::to_value(&command).is_ok());
     }
@@ -2298,7 +2308,7 @@ fn action_targets_are_same_origin() {
             ("redirectAfterSave", serde_json::to_value(&page)),
             (
                 "command href",
-                serde_json::to_value(Command::link("c", "C", href)),
+                serde_json::to_value(Command::link("c", "C", href).icon("i-lucide-circle")),
             ),
             (
                 "client action",
@@ -2366,7 +2376,10 @@ fn action_targets_are_same_origin() {
     // A display link may leave the app; an action target may not.
     assert!(serde_json::to_value(Cell::new("x").href("https://example.com/docs")).is_ok());
     assert!(
-        serde_json::to_value(Command::link("docs", "Docs", "https://example.com/docs")).is_err()
+        serde_json::to_value(
+            Command::link("docs", "Docs", "https://example.com/docs").icon("i-lucide-circle")
+        )
+        .is_err()
     );
 }
 
@@ -2554,7 +2567,7 @@ fn keys_and_names_are_plain_segments() {
     ] {
         assert!(!is_command_key(bad), "{bad:?}");
         assert!(
-            serde_json::to_value(Command::row_action(bad, "X")).is_err(),
+            serde_json::to_value(Command::row_action(bad, "X").icon("i-lucide-circle")).is_err(),
             "{bad:?}"
         );
         assert!(
@@ -2578,9 +2591,16 @@ fn keys_and_names_are_plain_segments() {
         assert!(serde_json::to_value(Field::text(bad)).is_err(), "{bad:?}");
     }
     assert!(serde_json::to_value(Field::text("a".repeat(129))).is_err());
-    assert!(serde_json::to_value(Command::row_action("a".repeat(65), "X")).is_err());
+    assert!(
+        serde_json::to_value(Command::row_action("a".repeat(65), "X").icon("i-lucide-circle"))
+            .is_err()
+    );
     for good in ["archive", "bulk-delete", "set_status2"] {
-        assert_valid("command", None, &to_json(&Command::row_action(good, "X")));
+        assert_valid(
+            "command",
+            None,
+            &to_json(&Command::row_action(good, "X").icon("i-lucide-circle")),
+        );
     }
     for good in ["name", "_x", "password_confirmation", "A1"] {
         assert!(is_name(good), "{good}");
@@ -2962,7 +2982,7 @@ fn attributes_and_classes_cannot_inject_markup() {
     let bad = "x\" onmouseover=\"a";
     assert!(serde_json::to_value(Column::text("name").class(bad)).is_err());
     assert!(serde_json::to_value(Field::text("n").class(bad)).is_err());
-    let mut command = Command::row_action("archive", "Archive");
+    let mut command = Command::row_action("archive", "Archive").icon("i-lucide-circle");
     command.class = Some(bad.into());
     assert!(serde_json::to_value(&command).is_err());
     assert!(serde_json::to_value(Cell::new("a").class(bad)).is_err());
@@ -3180,14 +3200,21 @@ fn row_links_belong_to_visible_row_link_commands() {
     let table = || {
         Table::new("t")
             .column(Column::text("name"))
-            .command(Command::new(
-                "export",
-                xitekit_core::CommandScope::Global,
-                xitekit_core::CommandKind::Action,
-            ))
-            .command(Command::row_modal("edit", "Edit", FormRef::new("f")))
-            .command(Command::row_link("open", "Open"))
-            .command(Command::row_link("audit", "Audit").can("admin.audit"))
+            .command(
+                Command::new(
+                    "export",
+                    xitekit_core::CommandScope::Global,
+                    xitekit_core::CommandKind::Action,
+                )
+                .icon("i-lucide-circle"),
+            )
+            .command(Command::row_modal("edit", "Edit", FormRef::new("f")).icon("i-lucide-circle"))
+            .command(Command::row_link("open", "Open").icon("i-lucide-circle"))
+            .command(
+                Command::row_link("audit", "Audit")
+                    .icon("i-lucide-circle")
+                    .can("admin.audit"),
+            )
     };
     let data = TableData::new(
         vec![
@@ -3237,7 +3264,7 @@ fn identifiers_are_never_paths() {
         assert!(serde_json::from_value::<FormRef>(json!({ "form": id })).is_err());
         let modal = Table::new("t")
             .column(Column::text("a"))
-            .command(Command::row_modal("edit", "Edit", FormRef::new(id)));
+            .command(Command::row_modal("edit", "Edit", FormRef::new(id)).icon("i-lucide-circle"));
         assert!(serde_json::to_value(&modal).is_err(), "{id:?}");
         let form = Form::new(id, "/_xk/form/x").field(Field::text("a"));
         assert!(serde_json::to_value(&form).is_err(), "{id:?}");
@@ -3673,11 +3700,11 @@ fn computed_targets_are_local_hrefs() {
             .column(Column::text("name"))
     };
     assert!(serde_json::to_value(table(at(2047)).authorize(none)).is_ok());
-    let action = Command::row_action("archive-all", "Archive");
+    let action = Command::row_action("archive-all", "Archive").icon("i-lucide-circle");
     assert!(serde_json::to_value(table(at(2047)).command(action.clone()).authorize(none)).is_err());
     // A hidden command computes no target.
     assert!(serde_json::to_value(table(at(2047)).command(action.can("x")).authorize(none)).is_ok());
-    let link = Command::row_link("open", "Open");
+    let link = Command::row_link("open", "Open").icon("i-lucide-circle");
     assert!(serde_json::to_value(table(at(2047)).command(link).authorize(none)).is_ok());
     // `reorder` fits up to an endpoint of 2040 characters, `selection` up to 2038.
     for (len, fits) in [(2039, true), (2040, false)] {
@@ -4176,4 +4203,33 @@ fn upload_fields_start_without_a_value() {
         .value("gallery", json!([{"id": 1}]))
         .field(Field::media_gallery("gallery", "photos"));
     assert_eq!(kept.values["gallery"], json!([{"id": 1}]));
+}
+
+#[test]
+fn every_built_command_needs_an_icon_d251() {
+    let bare = Command::row_action("archive", "Archive");
+    let error = serde_json::to_value(&bare).expect_err("a built command without an icon");
+    assert!(
+        error.to_string().contains("needs an icon") && error.to_string().contains("D251"),
+        "{error}"
+    );
+    assert!(serde_json::to_value(bare.icon("i-lucide-archive")).is_ok());
+
+    // Read from a payload, or rebuilt from one by a conformance adapter: exempt.
+    let read: Command = serde_json::from_value(
+        serde_json::json!({"key": "archive", "scope": "row", "kind": "action", "title": "Archive"}),
+    )
+    .expect("reads");
+    assert_eq!(
+        serde_json::to_value(&read).expect("serializes")["key"],
+        "archive"
+    );
+    let rebuilt = Command::row_action("archive", "Archive").icon_from_payload(None);
+    assert!(serde_json::to_value(&rebuilt).is_ok());
+    let with_icon =
+        Command::row_action("archive", "Archive").icon_from_payload(Some("i-lucide-archive"));
+    assert_eq!(
+        serde_json::to_value(&with_icon).expect("serializes")["icon"],
+        "i-lucide-archive"
+    );
 }

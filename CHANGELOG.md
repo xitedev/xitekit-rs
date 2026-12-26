@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Behaviour (XIT-590, spec D251 on xitekit-spec main): every command needs an icon. Serializing a `Command` built with the builders and no `.icon(..)` now fails with `command `<key>`: every command needs an icon, set it with `.icon(..)` (D251)`, so a page with such a command is not sent. A command read from a payload stays exempt, and conformance adapters that rebuild commands from case input take the case's icon with `Command::icon_from_payload` (hidden). Before upgrading, give every `Command` an icon; on a phone the renderer shows one or two commands as icon buttons (xitekit-vue XIT-588).
+
 ## [1.8.3] - 2026-12-25
 
 MCP agents that list other grant types connect again (XIT-585), and xitekit-spec 1.10.0 (pinned at 23ded45, D250, XIT-583). Still on laravel-rust 0.5: a patch by the version policy (`docs/compatibility.md`). An application that writes its own change-log events or named logs reads the XIT-583 lines first: names outside the pattern are now refused.

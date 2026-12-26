@@ -234,10 +234,15 @@ fn items() -> Table {
 
 #[test]
 fn tables_name_their_targets() {
-    let archive = Command::new("archive", CommandScope::Bulk, CommandKind::Action);
+    let archive =
+        Command::new("archive", CommandScope::Bulk, CommandKind::Action).icon("i-lucide-circle");
     let table = items()
         .command(archive)
-        .command(Command::new("purge", CommandScope::Bulk, CommandKind::Action).can("purge"))
+        .command(
+            Command::new("purge", CommandScope::Bulk, CommandKind::Action)
+                .icon("i-lucide-circle")
+                .can("purge"),
+        )
         .authorize(&["nothing"][..]);
     assert!(table.has_selection());
     assert_eq!(

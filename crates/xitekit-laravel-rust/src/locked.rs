@@ -218,7 +218,7 @@ pub fn issue_locked_state(request: &Request, scope: &LockScope) -> laravel::Resu
 /// use xitekit_laravel_rust::{LockScope, LockedStateCheck, check_locked_state, refuse_locked_state};
 ///
 /// async fn run(Params(key): Params<String>, mut request: Request) -> laravel::Result<Json<RunStarted>> {
-///     let table = Table::new("items").command(Command::new("archive", CommandScope::Bulk, CommandKind::Action));
+///     let table = Table::new("items").command(Command::new("archive", CommandScope::Bulk, CommandKind::Action).icon("i-lucide-archive"));
 ///     let (action, run) = xitekit_laravel_rust::run_request(&mut request, &table, &key).await?;
 ///     // ability (403) first, then the token, then `fields` (422) and the run
 ///     let scope = LockScope::table("7", "items");

@@ -351,9 +351,13 @@ fn build(
         let key = command["key"].as_str().expect("command key");
         let title = command["title"].as_str().expect("command title");
         let mut built = match (command["scope"].as_str(), command["kind"].as_str()) {
-            (Some("row"), Some("action")) => Command::row_action(key, title),
+            (Some("row"), Some("action")) => {
+                Command::row_action(key, title).icon_from_payload(command["icon"].as_str())
+            }
             (Some("bulk"), Some("action")) => {
-                Command::new(key, CommandScope::Bulk, CommandKind::Action).title(title)
+                Command::new(key, CommandScope::Bulk, CommandKind::Action)
+                    .icon_from_payload(command["icon"].as_str())
+                    .title(title)
             }
             other => panic!("the adapter does not build {other:?} commands"),
         };

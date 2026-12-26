@@ -91,6 +91,7 @@ fn sent_values_fail_closed() {
     assert!(serde_json::to_value(&stranger).is_err());
 
     let bulk = Command::new("import", CommandScope::Bulk, CommandKind::Action)
+        .icon("i-lucide-circle")
         .fields([Field::file("sheet", [".csv"])]);
     assert!(serde_json::to_value(&bulk).is_err());
 }

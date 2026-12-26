@@ -120,7 +120,7 @@ where
 /// use xitekit_core::{Command, CommandKind, CommandScope, RunId, RunProgress, RunStarted, Table};
 ///
 /// async fn run(Params(key): Params<String>, mut request: Request) -> laravel::Result<Json<RunStarted>> {
-///     let table = Table::new("items").command(Command::new("archive", CommandScope::Bulk, CommandKind::Action));
+///     let table = Table::new("items").command(Command::new("archive", CommandScope::Bulk, CommandKind::Action).icon("i-lucide-archive"));
 ///     let (_action, _run) = xitekit_laravel_rust::run_request(&mut request, &table, &key).await?;
 ///     // ability (403), fields (422), then the stored selection, row by row
 ///     let id = xitekit_laravel_rust::new_run_id()?;

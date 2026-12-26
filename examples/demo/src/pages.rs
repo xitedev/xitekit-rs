@@ -829,25 +829,33 @@ pub(crate) fn items_table() -> Table {
         .sort("-id", ["id", "name"])
         .per_page(25)
         .per_page_options([10, 25, 50])
-        .command(Command::link("create", "Create", "/admin/items/create").can(MANAGE_ITEMS))
+        .command(
+            Command::link("create", "Create", "/admin/items/create")
+                .icon("i-lucide-plus")
+                .can(MANAGE_ITEMS),
+        )
         .command(
             Command::row_modal("edit", "Edit", FormRef::new("admin.items.edit-form"))
+                .icon("i-lucide-pencil")
                 .can(MANAGE_ITEMS),
         )
         .command(
             Command::row_action("archive", "Archive")
+                .icon("i-lucide-archive")
                 .confirm("Archive this item?")
                 .can(MANAGE_ITEMS),
         )
         // A global `action` posts to `buttons/{key}` without `rowKey` (D39).
         .command(
             Command::new("recount", CommandScope::Global, CommandKind::Action)
+                .icon("i-lucide-refresh-cw")
                 .title("Recount stock")
                 .can(MANAGE_ITEMS),
         )
         .selectable()
         .command(
             Command::new("publish", CommandScope::Bulk, CommandKind::Action)
+                .icon("i-lucide-send")
                 .title("Publish")
                 .fields([Field::textarea("note").label("Note")]),
         )
@@ -1344,7 +1352,11 @@ fn item_detail(item: &Item, user: &User, manual: Option<String>) -> Detail {
     .status(Badge::new(item.status.label()).color(color))
     .meta(DetailItem::new("id", "ID", Cell::new(item.id)))
     .meta(DetailItem::new("price", "Price", price_cell(item.cents)))
-    .button(Command::new("archive", CommandScope::Global, CommandKind::Action).title("Archive"))
+    .button(
+        Command::new("archive", CommandScope::Global, CommandKind::Action)
+            .icon("i-lucide-archive")
+            .title("Archive"),
+    )
     .grid(12)
     .block(main)
     .block(

@@ -16,15 +16,26 @@ fn base() -> Dashboard {
 fn links_and_modals_go_out_filtered_for_the_actor() {
     let page = render(
         base()
-            .button(Command::link("report", "Report", "/reports/daily").can("reports.view"))
-            .button(Command::link("audit", "Audit", "/audit").can("audit.view"))
-            .button(Command::global_modal(
-                "new-order",
-                "New order",
-                FormRef::new("orders")
-                    .endpoint("/_xk/form/orders/7")
-                    .keyless(),
-            )),
+            .button(
+                Command::link("report", "Report", "/reports/daily")
+                    .icon("i-lucide-circle")
+                    .can("reports.view"),
+            )
+            .button(
+                Command::link("audit", "Audit", "/audit")
+                    .icon("i-lucide-circle")
+                    .can("audit.view"),
+            )
+            .button(
+                Command::global_modal(
+                    "new-order",
+                    "New order",
+                    FormRef::new("orders")
+                        .endpoint("/_xk/form/orders/7")
+                        .keyless(),
+                )
+                .icon("i-lucide-circle"),
+            ),
     )
     .unwrap();
     let keys: Vec<_> = page["schema"]["buttons"]
@@ -41,15 +52,23 @@ fn links_and_modals_go_out_filtered_for_the_actor() {
 fn no_visible_command_leaves_the_list_out() {
     let page = render(base()).unwrap();
     assert!(page["schema"].get("buttons").is_none());
-    let page =
-        render(base().button(Command::link("audit", "Audit", "/audit").can("audit.view"))).unwrap();
+    let page = render(
+        base().button(
+            Command::link("audit", "Audit", "/audit")
+                .icon("i-lucide-circle")
+                .can("audit.view"),
+        ),
+    )
+    .unwrap();
     assert!(page["schema"].get("buttons").is_none());
 }
 
 #[test]
 fn actions_and_other_scopes_fail_even_when_hidden() {
-    let action = Command::new("run", CommandScope::Global, CommandKind::Action).title("Run");
-    let row = Command::row_link("open", "Open");
+    let action = Command::new("run", CommandScope::Global, CommandKind::Action)
+        .icon("i-lucide-circle")
+        .title("Run");
+    let row = Command::row_link("open", "Open").icon("i-lucide-circle");
     for command in [action, row] {
         assert!(render(base().button(command.clone())).is_err());
         assert!(render(base().button(command.visible_if(false))).is_err());
@@ -58,7 +77,7 @@ fn actions_and_other_scopes_fail_even_when_hidden() {
 
 #[test]
 fn keys_are_unique_among_sent_commands_and_at_most_fifty() {
-    let link = |key: &str| Command::link(key, "Go", "/go");
+    let link = |key: &str| Command::link(key, "Go", "/go").icon("i-lucide-circle");
     assert!(render(base().button(link("a")).button(link("a"))).is_err());
     assert!(render(base().button(link("a")).button(link("a").visible_if(false))).is_ok());
     let many =
@@ -94,14 +113,24 @@ fn a_read_dashboard_checks_its_commands() {
 #[test]
 fn every_command_is_checked_for_its_shape_hidden_or_not() {
     use xitekit_core::Field;
-    let bulk = Command::new("export", CommandScope::Bulk, CommandKind::Action).title("Export");
-    let bare_link = Command::new("a", CommandScope::Global, CommandKind::Link).title("A");
-    let bare_modal = Command::new("m", CommandScope::Global, CommandKind::Modal).title("M");
-    let untitled = Command::new("u", CommandScope::Global, CommandKind::Link);
-    let with_fields = Command::link("f", "F", "/f").fields([Field::text("note")]);
-    let bad_key = Command::link("Bad Key", "Bad", "/bad");
-    let keyless_link =
-        Command::global_modal("k", "K", FormRef::new("orders").keyless()).visible_if(false);
+    let bulk = Command::new("export", CommandScope::Bulk, CommandKind::Action)
+        .icon("i-lucide-circle")
+        .title("Export");
+    let bare_link = Command::new("a", CommandScope::Global, CommandKind::Link)
+        .icon("i-lucide-circle")
+        .title("A");
+    let bare_modal = Command::new("m", CommandScope::Global, CommandKind::Modal)
+        .icon("i-lucide-circle")
+        .title("M");
+    let untitled =
+        Command::new("u", CommandScope::Global, CommandKind::Link).icon("i-lucide-circle");
+    let with_fields = Command::link("f", "F", "/f")
+        .icon("i-lucide-circle")
+        .fields([Field::text("note")]);
+    let bad_key = Command::link("Bad Key", "Bad", "/bad").icon("i-lucide-circle");
+    let keyless_link = Command::global_modal("k", "K", FormRef::new("orders").keyless())
+        .icon("i-lucide-circle")
+        .visible_if(false);
     for command in [bulk, bare_link, bare_modal, untitled, with_fields, bad_key] {
         assert!(render(base().button(command.clone().visible_if(false))).is_err());
         assert!(render(base().button(command)).is_err());
@@ -111,25 +140,38 @@ fn every_command_is_checked_for_its_shape_hidden_or_not() {
 
 #[test]
 fn an_unresolved_permission_fails_the_render() {
-    let dashboard = base().button(Command::link("audit", "Audit", "/audit").can("audit.view"));
+    let dashboard = base().button(
+        Command::link("audit", "Audit", "/audit")
+            .icon("i-lucide-circle")
+            .can("audit.view"),
+    );
     assert!(serde_json::to_value(Page::dashboard(dashboard)).is_err());
 }
 
 #[test]
 fn more_than_fifty_built_commands_fail_for_every_actor() {
     let many = (0..=MAX_DASHBOARD_BUTTONS).fold(base(), |page, n| {
-        page.button(Command::link(format!("k{n}"), "Go", "/go").visible_if(n == 0))
+        page.button(
+            Command::link(format!("k{n}"), "Go", "/go")
+                .icon("i-lucide-circle")
+                .visible_if(n == 0),
+        )
     });
     assert!(render(many).is_err());
 }
 
 #[test]
 fn a_modal_goes_out_without_a_key() {
-    let page = render(base().button(Command::global_modal(
-        "new",
-        "New",
-        FormRef::new("orders").endpoint("/_xk/form/orders"),
-    )))
+    let page = render(
+        base().button(
+            Command::global_modal(
+                "new",
+                "New",
+                FormRef::new("orders").endpoint("/_xk/form/orders"),
+            )
+            .icon("i-lucide-circle"),
+        ),
+    )
     .unwrap();
     let modal = &page["schema"]["buttons"][0]["modal"];
     assert_eq!(modal["endpoint"], "/_xk/form/orders");

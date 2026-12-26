@@ -251,6 +251,8 @@ is closed, an older renderer refuses the page).
 
 ## Selection, bulk actions and reveal
 
+Every command needs an icon (D251): `Command::row_action("archive", "Archive").icon("i-lucide-archive")`. A command built without one fails to serialize, because on a phone the renderer shows one or two commands as icon buttons and folds more into one menu.
+
 The table declares the targets (`Table::selectable()`, a `CommandScope::Bulk` action, a masked
 column with `.revealable()`); the library reads the requests and checks what it can, in the
 spec's order, reaches the rows through the actor's scope (XIT-158), and leaves ability and the

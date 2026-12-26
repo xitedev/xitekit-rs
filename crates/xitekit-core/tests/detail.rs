@@ -14,7 +14,9 @@ fn detail() -> Detail {
 }
 
 fn action(key: &str) -> Command {
-    Command::new(key, CommandScope::Global, CommandKind::Action).title("Run")
+    Command::new(key, CommandScope::Global, CommandKind::Action)
+        .icon("i-lucide-circle")
+        .title("Run")
 }
 
 fn sent(detail: Detail) -> Result<Value, String> {
@@ -67,7 +69,7 @@ fn the_page_rules_are_checked_when_sent() {
             .section(DetailSection::new("a").item(item("y"))),
         detail().section(DetailSection::new("a").columns(2).item(item("x").span(3))),
         detail().section(DetailSection::new("a").columns(5).item(item("x"))),
-        detail().button(Command::row_action("archive", "Archive")),
+        detail().button(Command::row_action("archive", "Archive").icon("i-lucide-circle")),
         detail().button(action("archive")).button(action("archive")),
         detail()
             .widget(Widget::stat("a", "A", 1))
@@ -89,7 +91,7 @@ fn the_page_rules_are_checked_when_sent() {
         .updated_at("2026-12-01T09:00:00Z")
         .section(DetailSection::new("a").columns(2).item(item("x").span(2)))
         .button(action("archive"))
-        .button(Command::link("edit", "Edit", "/items/12/edit"));
+        .button(Command::link("edit", "Edit", "/items/12/edit").icon("i-lucide-circle"));
     support::assert_valid("detail", None, &sent(ok).unwrap());
 }
 
@@ -98,7 +100,7 @@ fn detail_actions_resolve_to_visible_action_commands() {
     let page = detail()
         .button(action("archive"))
         .button(action("purge").can("items.purge"))
-        .button(Command::link("edit", "Edit", "/items/12/edit"))
+        .button(Command::link("edit", "Edit", "/items/12/edit").icon("i-lucide-circle"))
         .authorize(&[] as &[&str]);
     assert_eq!(
         page.button_call("archive").map(|c| c.key.as_str()),

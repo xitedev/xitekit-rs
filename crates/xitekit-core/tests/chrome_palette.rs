@@ -229,7 +229,9 @@ fn the_brand_version_is_only_on_app_layouts() {
 
 #[test]
 fn confirm_false_is_the_only_opt_out() {
-    let star = Command::new("star", CommandScope::Row, CommandKind::Action).no_confirm();
+    let star = Command::new("star", CommandScope::Row, CommandKind::Action)
+        .icon("i-lucide-circle")
+        .no_confirm();
     assert_eq!(serde_json::to_value(&star).unwrap()["confirm"], false);
     let read: Result<Command, _> = serde_json::from_value(json!({
         "key": "star", "label": "Star", "scope": "row", "kind": "action", "confirm": true

@@ -234,6 +234,7 @@ fn command_fields_never_depend_on_a_secret() {
     let mut region = Field::async_select("region", "regions");
     region.depends_on = Some(vec!["password".into()]);
     let command = Command::new("rotate", CommandScope::Global, CommandKind::Action)
+        .icon("i-lucide-circle")
         .title("Rotate")
         .fields([Field::password("password"), region]);
     let error = sent(&command).unwrap_err();

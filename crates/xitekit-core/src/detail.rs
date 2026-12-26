@@ -25,7 +25,7 @@
 //!             .item(DetailItem::new("status", "Status", Cell::new("draft").text("Draft")))
 //!             .item(DetailItem::new("cost", "Cost", Cell::new("12.50")).can("items.cost")),
 //!     )
-//!     .button(Command::link("edit", "Edit", "/items/12/edit"))
+//!     .button(Command::link("edit", "Edit", "/items/12/edit").icon("i-lucide-pencil"))
 //!     .widget(Widget::lazy_table("orders", "/_xk/items/12/widgets/orders"))
 //!     .authorize(&["items.view"][..]);
 //! let json = serde_json::to_value(Page::detail(detail)).unwrap();

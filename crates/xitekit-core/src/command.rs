@@ -107,6 +107,19 @@ pub struct Command {
 
     #[serde(skip)]
     gate: Gate,
+    /// Read from a payload (conformance rebuilds): exempt from the icon rule (D251 item 1).
+    #[serde(skip)]
+    from_wire: FromWire,
+}
+
+/// Where a command came from; never part of equality.
+#[derive(Debug, Clone, Copy, Default)]
+struct FromWire(bool);
+
+impl PartialEq for FromWire {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 gate_builders!(Command);
@@ -132,6 +145,7 @@ impl Command {
             background_only: None,
             realtime: None,
             gate: Gate::default(),
+            from_wire: FromWire(false),
         }
     }
 
@@ -185,6 +199,17 @@ impl Command {
     #[must_use]
     pub fn icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// The icon exactly as a spec payload or a case `input.json` gives it, for conformance
+    /// adapters that rebuild a command from one: without an icon the command is exempt from
+    /// the icon rule, as read payloads are (D251 item 1). Applications use [`Command::icon`].
+    #[doc(hidden)]
+    #[must_use]
+    pub fn icon_from_payload(mut self, icon: Option<&str>) -> Self {
+        self.icon = icon.map(str::to_owned);
+        self.from_wire = FromWire(icon.is_none());
         self
     }
 
@@ -433,13 +458,20 @@ impl Serialize for Command {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
         }
+        if !self.from_wire.0 && self.icon.is_none() {
+            return Err(serde::ser::Error::custom(format!(
+                "command `{}`: every command needs an icon, set it with `.icon(..)` (D251)",
+                self.key.escape_debug()
+            )));
+        }
         Command::serialize(self, serializer)
     }
 }
 
 impl<'de> Deserialize<'de> for Command {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let command = Command::deserialize(deserializer)?;
+        let mut command = Command::deserialize(deserializer)?;
+        command.from_wire = FromWire(true);
         match command.problem() {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(command),
