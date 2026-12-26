@@ -1,0 +1,17 @@
+{
+  "datetime": {
+    "dateStyle": "numeric",
+    "hourCycle": "h23",
+    "locale": "uk",
+    "timeZone": "Europe/Kyiv"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": {
+    "id": 3,
+    "name": "Member User"
+  }
+}

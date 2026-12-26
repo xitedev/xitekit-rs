@@ -75,7 +75,7 @@
       "$ref": "#/$defs/paletteSettings"
     },
     "datetime": {
-      "description": "D88: how instants are shown: the app's or the actor's time zone and hour cycle.",
+      "description": "D88: how dates, times and instants are shown: the app's or the actor's time zone, hour cycle and date style, and (D252) the formatting locale.",
       "$ref": "#/$defs/datetimeSettings"
     },
     "session": {
@@ -264,7 +264,7 @@
     },
     "datetimeSettings": {
       "title": "DatetimeSettings",
-      "description": "D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default) or `long` for dates formatted without a pattern. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).",
+      "description": "D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default), `long` or `numeric` (D252: two-digit day and month, four-digit year, Gregorian, Latin digits, in the formatting locale's order and separators) for dates formatted without a pattern. `locale` (D252): the locale whose conventions format dates and times (order, separators, month names, the default hour cycle); absent: `xk.locale`. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).",
       "type": "object",
       "properties": {
         "timeZone": {
@@ -282,8 +282,12 @@
           "enum": [
             "short",
             "medium",
-            "long"
+            "long",
+            "numeric"
           ]
+        },
+        "locale": {
+          "$ref": "common.schema.json#/$defs/locale"
         }
       },
       "additionalProperties": false

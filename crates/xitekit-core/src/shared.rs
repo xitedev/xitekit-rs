@@ -370,6 +370,9 @@ wire_enum! {
         Medium = "medium",
         /// Long.
         Long = "long",
+        /// D252: two-digit day and month and a four-digit year, in the formatting locale's
+        /// order and separators (`26.12.2026` in `uk`).
+        Numeric = "numeric",
     }
 }
 
@@ -404,6 +407,16 @@ pub struct DatetimeSettings {
     /// Date style; without it `medium`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_style: Option<DateStyle>,
+    /// D252: the locale whose conventions format dates and times (`uk`, `en-GB`); without it
+    /// `xk.locale`. Checked against `common.schema.json#/$defs/locale` ([`is_locale_tag`]) when
+    /// serialized and read.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_locale",
+        deserialize_with = "de_locale"
+    )]
+    pub locale: Option<String>,
 }
 
 impl DatetimeSettings {
@@ -432,6 +445,61 @@ impl DatetimeSettings {
     pub fn date_style(mut self, style: DateStyle) -> Self {
         self.date_style = Some(style);
         self
+    }
+
+    /// D252: the formatting locale of dates and times (`uk`, `en-GB`), apart from the
+    /// interface language. Take it from the actor's stored setting or the app default,
+    /// never from a request parameter.
+    ///
+    /// ```
+    /// use xitekit_core::{DateStyle, DatetimeSettings};
+    ///
+    /// let settings = DatetimeSettings::new().locale("uk").date_style(DateStyle::Numeric);
+    /// let json = serde_json::to_value(settings).unwrap();
+    /// assert_eq!(json, serde_json::json!({"dateStyle": "numeric", "locale": "uk"}));
+    /// ```
+    #[must_use]
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = Some(locale.into());
+        self
+    }
+}
+
+/// Whether `tag` fits `common.schema.json#/$defs/locale` (`^[a-z]{2,3}(-[A-Z]{2})?$`): a
+/// language, optionally with a region (`uk`, `en-GB`).
+#[must_use]
+pub fn is_locale_tag(tag: &str) -> bool {
+    let (language, region) = match tag.split_once('-') {
+        Some((language, region)) => (language, Some(region)),
+        None => (tag, None),
+    };
+    (2..=3).contains(&language.len())
+        && language.bytes().all(|b| b.is_ascii_lowercase())
+        && region.is_none_or(|region| {
+            region.len() == 2 && region.bytes().all(|b| b.is_ascii_uppercase())
+        })
+}
+
+#[allow(clippy::ref_option)]
+fn ser_locale<S: Serializer>(tag: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    match tag {
+        Some(tag) if !is_locale_tag(tag) => Err(serde::ser::Error::custom(format!(
+            "`{}` is not a locale (D252)",
+            tag.escape_debug()
+        ))),
+        Some(tag) => serializer.serialize_str(tag),
+        None => serializer.serialize_none(),
+    }
+}
+
+fn de_locale<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let tag = Option::<String>::deserialize(deserializer)?;
+    match tag {
+        Some(tag) if !is_locale_tag(&tag) => Err(serde::de::Error::custom(format!(
+            "`{}` is not a locale (D252)",
+            tag.escape_debug()
+        ))),
+        tag => Ok(tag),
     }
 }
 

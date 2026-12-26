@@ -761,6 +761,10 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "table/valid/row-actions-confirm-default.json",
     "command/valid/row-action-no-confirm.json",
     "notifications/defs/changedEvent/valid/empty.json",
+    // Spec D252.
+    "shared-props/defs/datetimeSettings/valid/uk-numeric.json",
+    "shared-props/defs/datetimeSettings/valid/en-gb-numeric.json",
+    "shared-props/valid/app-datetime-locale.json",
 ];
 
 #[test]

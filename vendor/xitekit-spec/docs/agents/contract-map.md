@@ -222,3 +222,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D248 | A development MCP server for coding agents (XIT-564) | `schema/case.schema.json`, `schema/change-log.schema.json`, `schema/dev-mcp.schema.json` | `fixtures/dev-docs/page`, `fixtures/dev-docs/search`, `fixtures/dev-mcp/defs/redaction/valid/keys.json`, `fixtures/dev-mcp/valid/xitekit.json`, `fixtures/dev-schema/redact` | 15 |
 | D249 | A change log of records, with a built-in page (XIT-572) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/change-log.schema.json`, `schema/detail.schema.json` | `fixtures/access/change-log`, `fixtures/change-log-secret/names` | 13 |
 | D250 | Change log: own events, named logs and an entry reach (XIT-582) | `schema/change-log.schema.json` | `fixtures/access/change-log` | 2 |
+| D251 | Every command has an icon (XIT-589) | `schema/command.schema.json` | – | – |
+| D252 | A formatting locale and numeric dates (XIT-592) | `schema/dashboard.schema.json`, `schema/shared-props.schema.json` | – | – |

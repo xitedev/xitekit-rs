@@ -264,6 +264,27 @@ fn time_zones_are_checked_by_shape() {
 }
 
 #[test]
+fn datetime_settings_carry_a_formatting_locale_and_numeric_dates_d252() {
+    let settings = DatetimeSettings::new()
+        .time_zone("Europe/Kyiv")
+        .hour_cycle(xitekit_core::HourCycle::H23)
+        .date_style(xitekit_core::DateStyle::Numeric)
+        .locale("uk");
+    assert_eq!(
+        serde_json::to_value(&settings).unwrap(),
+        json!({"timeZone": "Europe/Kyiv", "hourCycle": "h23", "dateStyle": "numeric", "locale": "uk"})
+    );
+    for tag in ["uk", "en-GB", "fil"] {
+        assert!(xitekit_core::is_locale_tag(tag), "{tag}");
+    }
+    for tag in ["en_US", "EN", "en-gb", "e", "engl", "en-GBR", "uk-", ""] {
+        assert!(!xitekit_core::is_locale_tag(tag), "{tag}");
+    }
+    assert!(serde_json::to_value(DatetimeSettings::new().locale("en_US")).is_err());
+    assert!(serde_json::from_value::<DatetimeSettings>(json!({"locale": "en_US"})).is_err());
+}
+
+#[test]
 fn palette_requests_outside_the_contract_read_as_none() {
     let read = |query: &str| PaletteRequest::parse(query, 2);
     assert_eq!(read("q=alpha").unwrap().q, "alpha");

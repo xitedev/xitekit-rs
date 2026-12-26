@@ -500,7 +500,7 @@
     },
     "statValueType": {
       "title": "StatValueType",
-      "description": "Kind of a stat value that is not a number (D55). Absent: a number or money (D19), the only kind that may carry a `delta`. `text`: short plain text. `date`: a calendar date. `datetime`: an instant, shown in the display time zone. `badge`: a label with a color token. `link`: a label that links into the app. The client formats dates and instants with the display locale; the server sends no display text for them.",
+      "description": "Kind of a stat value that is not a number (D55). Absent: a number or money (D19), the only kind that may carry a `delta`. `text`: short plain text. `date`: a calendar date. `datetime`: an instant, shown in the display time zone. `badge`: a label with a color token. `link`: a label that links into the app. The client formats dates and instants with the display locale (`xk.datetime.locale` when sent, D252); the server sends no display text for them.",
       "enum": [
         "text",
         "date",
