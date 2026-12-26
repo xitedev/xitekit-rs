@@ -165,6 +165,7 @@ fn nested_rules_fail_closed() {
 
     // No group or repeater among bulk parameters.
     let bulk = Command::new("tag", CommandScope::Bulk, CommandKind::Action)
+        .icon("i-lucide-circle")
         .title("Tag")
         .fields([Field::group("g", [Field::text("a")])]);
     assert!(serde_json::to_value(bulk).is_err());

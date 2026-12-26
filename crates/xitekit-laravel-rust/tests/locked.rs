@@ -57,11 +57,14 @@ fn routes(route: &mut Router) {
         async |laravel::routing::Params(key): laravel::routing::Params<String>,
                mut request: Request|
                -> laravel::Result<Json<Value>> {
-            let table = xitekit_core::Table::new("items").command(xitekit_core::Command::new(
-                "archive",
-                xitekit_core::CommandScope::Bulk,
-                xitekit_core::CommandKind::Action,
-            ));
+            let table = xitekit_core::Table::new("items").command(
+                xitekit_core::Command::new(
+                    "archive",
+                    xitekit_core::CommandScope::Bulk,
+                    xitekit_core::CommandKind::Action,
+                )
+                .icon("i-lucide-circle"),
+            );
             let (action, run) =
                 xitekit_laravel_rust::run_request(&mut request, &table, &key).await?;
             match check_locked_state(&request, &scope(&request), run.state.as_ref())? {

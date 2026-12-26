@@ -157,7 +157,7 @@ fn error_body(status: StatusCode, body: xitekit_core::ErrorBody) -> Answer {
 /// use xitekit_laravel_rust::{Answer, button_request};
 ///
 /// async fn button(Params(key): Params<String>, mut request: Request) -> Result<Answer, Answer> {
-///     let table = Table::new("items").command(Command::row_action("archive", "Archive"));
+///     let table = Table::new("items").command(Command::row_action("archive", "Archive").icon("i-lucide-archive"));
 ///     let scope = NoRecords; // the actor's scope of the resource
 ///     let button = button_request(&mut request, &table, &key, "/admin/items", &scope).await?;
 ///     // check the ability for button.row() (else `button.forbidden()`), refuse with

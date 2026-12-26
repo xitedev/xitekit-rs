@@ -948,7 +948,7 @@ impl Table {
     ///
     /// let table = Table::new("orders")
     ///     .column(Column::text("number"))
-    ///     .command(Command::row_action("cancel", "Cancel").confirm("Cancel this order?"));
+    ///     .command(Command::row_action("cancel", "Cancel").icon("i-lucide-ban").confirm("Cancel this order?"));
     /// let row = Row::new(1041).cell("number", Cell::new("A-1041"));
     /// let row = table
     ///     .row_confirm(row, "cancel", |row| Some(format!("Cancel order {}?", row.text("number")?).into()))
@@ -2156,8 +2156,8 @@ impl Table {
     ///
     /// let table = Table::new("items")
     ///     .column(Column::text("name"))
-    ///     .command(Command::row_action("archive", "Archive"))
-    ///     .command(Command::new("archive", CommandScope::Global, CommandKind::Action));
+    ///     .command(Command::row_action("archive", "Archive").icon("i-lucide-archive"))
+    ///     .command(Command::new("archive", CommandScope::Global, CommandKind::Action).icon("i-lucide-archive"));
     /// assert!(matches!(table.button_call("archive", true), Ok(ButtonCall::Row(..))));
     /// assert!(matches!(table.button_call("archive", false), Ok(ButtonCall::Global(..))));
     /// assert_eq!(table.button_call("nope", false), Err(ButtonRefusal::NotFound));

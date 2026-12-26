@@ -107,6 +107,19 @@ pub struct Command {
 
     #[serde(skip)]
     gate: Gate,
+    /// Read from a payload (conformance rebuilds): exempt from the icon rule (D251 item 1).
+    #[serde(skip)]
+    from_wire: FromWire,
+}
+
+/// Where a command came from; never part of equality.
+#[derive(Debug, Clone, Copy, Default)]
+struct FromWire(bool);
+
+impl PartialEq for FromWire {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 gate_builders!(Command);
@@ -132,6 +145,7 @@ impl Command {
             background_only: None,
             realtime: None,
             gate: Gate::default(),
+            from_wire: FromWire(false),
         }
     }
 
@@ -185,6 +199,17 @@ impl Command {
     #[must_use]
     pub fn icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// The icon exactly as a spec payload or a case `input.json` gives it, for conformance
+    /// adapters that rebuild a command from one: without an icon the command is exempt from
+    /// the icon rule, as read payloads are (D251 item 1). Applications use [`Command::icon`].
+    #[doc(hidden)]
+    #[must_use]
+    pub fn icon_from_payload(mut self, icon: Option<&str>) -> Self {
+        self.icon = icon.map(str::to_owned);
+        self.from_wire = FromWire(icon.is_none());
         self
     }
 
@@ -403,10 +428,16 @@ impl Command {
     /// `keyless` ref anywhere but the `modal` ref of a global `modal` command (D95: one
     /// table-level ref cannot name a per-row owner); parameter `fields` with a secret
     /// `dependsOn` source or a `current_password` input without its `autocomplete` token
-    /// (D112 items 1 and 4).
+    /// (D112 items 1 and 4); a built command without an icon (D251 item 1; a command read
+    /// from a payload is exempt, also after later changes).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let key = self.key.escape_debug();
+        if !self.from_wire.0 && self.icon.as_deref().is_none_or(str::is_empty) {
+            return Some(format!(
+                "command `{key}`: every command needs an icon, set it with `.icon(..)` (D251)"
+            ));
+        }
         let placed = self.scope == CommandScope::Global && self.kind == CommandKind::Modal;
         if !placed && self.modal.as_ref().is_some_and(FormRef::is_keyless) {
             return Some(format!(
@@ -439,7 +470,8 @@ impl Serialize for Command {
 
 impl<'de> Deserialize<'de> for Command {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let command = Command::deserialize(deserializer)?;
+        let mut command = Command::deserialize(deserializer)?;
+        command.from_wire = FromWire(true);
         match command.problem() {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(command),

@@ -106,7 +106,12 @@ fn a_hidden_source_is_dropped_from_fill_from() {
 #[test]
 fn child_refs_are_only_on_async_select_fields() {
     let child = FormRef::new("customers").parent(handle());
-    assert!(serde_json::to_value(Command::row_modal("edit", "Edit", child.clone())).is_err());
+    assert!(
+        serde_json::to_value(
+            Command::row_modal("edit", "Edit", child.clone()).icon("i-lucide-circle")
+        )
+        .is_err()
+    );
     let mut link = Column::link("name");
     link.modal = Some(child.clone());
     assert!(serde_json::to_value(&link).is_err());
@@ -120,11 +125,9 @@ fn child_refs_are_only_on_async_select_fields() {
     });
     assert!(serde_json::from_value::<Command>(row).is_err());
     assert!(
-        serde_json::to_value(Command::row_modal(
-            "edit",
-            "Edit",
-            FormRef::new("customers")
-        ))
+        serde_json::to_value(
+            Command::row_modal("edit", "Edit", FormRef::new("customers")).icon("i-lucide-circle")
+        )
         .is_ok()
     );
 }

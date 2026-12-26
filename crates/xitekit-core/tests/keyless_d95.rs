@@ -15,7 +15,7 @@ fn invite() -> FormRef {
 #[test]
 fn a_detail_page_button_opens_a_keyless_create_form() {
     let detail = Detail::new("organization", "Acme", "/_xk/detail/organizations", 7)
-        .button(Command::global_modal("invite", "Invite member", invite()));
+        .button(Command::global_modal("invite", "Invite member", invite()).icon("i-lucide-circle"));
     let json = serde_json::to_value(&detail).unwrap();
     assert_valid("detail", None, &json);
     assert_eq!(
@@ -27,7 +27,9 @@ fn a_detail_page_button_opens_a_keyless_create_form() {
 #[test]
 fn keyless_is_refused_on_row_and_bulk_commands_both_ways() {
     for scope in [CommandScope::Row, CommandScope::Bulk] {
-        let mut command = Command::new("invite", scope, CommandKind::Modal).title("Invite");
+        let mut command = Command::new("invite", scope, CommandKind::Modal)
+            .icon("i-lucide-circle")
+            .title("Invite");
         command.modal = Some(invite());
         let error = serde_json::to_value(&command).unwrap_err().to_string();
         assert!(error.contains("keyless"), "{error}");
@@ -39,7 +41,7 @@ fn keyless_is_refused_on_row_and_bulk_commands_both_ways() {
     assert!(serde_json::from_value::<Command>(row).is_err());
     let mut off = FormRef::new("invitations");
     off.keyless = Some(false);
-    let row = Command::row_modal("invite", "Invite", off);
+    let row = Command::row_modal("invite", "Invite", off).icon("i-lucide-circle");
     assert!(serde_json::to_value(&row).is_ok());
 }
 
@@ -60,7 +62,7 @@ fn keyless_is_refused_on_columns_and_field_refs() {
 
 #[test]
 fn a_global_keyless_command_cannot_hide_in_a_row_or_bulk_list() {
-    let keyless = Command::global_modal("invite", "Invite", invite());
+    let keyless = Command::global_modal("invite", "Invite", invite()).icon("i-lucide-circle");
     let mut in_rows = Table::new("members").column(Column::text("name"));
     in_rows.buttons = Some(xitekit_core::TableButtons::default());
     in_rows.buttons.as_mut().unwrap().row = Some(vec![keyless.clone()]);
@@ -87,11 +89,15 @@ fn a_global_keyless_command_cannot_hide_in_a_row_or_bulk_list() {
 
 #[test]
 fn keyless_needs_a_modal_command_and_is_checked_even_when_hidden() {
-    let mut link = Command::new("invite", CommandScope::Global, CommandKind::Link).title("Invite");
+    let mut link = Command::new("invite", CommandScope::Global, CommandKind::Link)
+        .icon("i-lucide-circle")
+        .title("Invite");
     link.modal = Some(invite());
     assert!(serde_json::to_value(&link).is_err());
 
-    let mut hidden = Command::new("invite", CommandScope::Row, CommandKind::Modal).title("Invite");
+    let mut hidden = Command::new("invite", CommandScope::Row, CommandKind::Modal)
+        .icon("i-lucide-circle")
+        .title("Invite");
     hidden.modal = Some(invite());
     let hidden = hidden.visible_if(false);
     let table = Table::new("members")

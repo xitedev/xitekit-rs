@@ -107,12 +107,10 @@ fn table() -> Table {
         .selectable()
         .sort("position", ["position"])
         .sortable_rows_by("position")
-        .command(Command::row_action("archive", "Archive"))
-        .command(Command::new(
-            "close",
-            CommandScope::Bulk,
-            CommandKind::Action,
-        ))
+        .command(Command::row_action("archive", "Archive").icon("i-lucide-circle"))
+        .command(
+            Command::new("close", CommandScope::Bulk, CommandKind::Action).icon("i-lucide-circle"),
+        )
 }
 
 /// D95: every call of a keyless create form re-authorizes the owner in its endpoint (404),
@@ -253,6 +251,7 @@ fn routes(route: &mut Router) {
                 xitekit_core::Detail::new("invoice", invoice.name, "/_xk/invoices", invoice.id)
                     .button(
                         Command::new("close", CommandScope::Global, CommandKind::Action)
+                            .icon("i-lucide-circle")
                             .title("Close"),
                     );
             let button =

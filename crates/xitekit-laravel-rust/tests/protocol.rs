@@ -99,11 +99,10 @@ fn items() -> Table {
         .column(Column::text("name"))
         .column(Column::text("phone").masked(Mask::phone(4)).revealable())
         .selectable()
-        .command(Command::new(
-            "archive",
-            CommandScope::Bulk,
-            CommandKind::Action,
-        ))
+        .command(
+            Command::new("archive", CommandScope::Bulk, CommandKind::Action)
+                .icon("i-lucide-circle"),
+        )
 }
 
 fn routes(route: &mut Router) {
