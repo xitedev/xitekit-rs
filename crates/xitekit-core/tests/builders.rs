@@ -4232,4 +4232,22 @@ fn every_built_command_needs_an_icon_d251() {
         serde_json::to_value(&with_icon).expect("serializes")["icon"],
         "i-lucide-archive"
     );
+
+    // A hidden command is checked too, so the actor who passes the gate gets no error the tests missed.
+    let table = xitekit_core::Table::new("items")
+        .column(Column::text("name"))
+        .command(Command::row_action("archive", "Archive").visible_if(false));
+    let error = serde_json::to_value(&table).expect_err("hidden, still checked");
+    assert!(error.to_string().contains("D251"), "{error}");
+    // An empty icon is no icon.
+    assert!(serde_json::to_value(Command::row_action("archive", "Archive").icon("")).is_err());
+    // A read table with an iconless command writes back as it was read.
+    let read = serde_json::to_value(
+        xitekit_core::Table::new("items")
+            .column(Column::text("name"))
+            .command(Command::row_action("archive", "Archive").icon_from_payload(None)),
+    )
+    .expect("rebuilt");
+    let table: xitekit_core::Table = serde_json::from_value(read.clone()).expect("reads");
+    assert_eq!(serde_json::to_value(&table).expect("writes back"), read);
 }

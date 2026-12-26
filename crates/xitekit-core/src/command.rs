@@ -428,10 +428,16 @@ impl Command {
     /// `keyless` ref anywhere but the `modal` ref of a global `modal` command (D95: one
     /// table-level ref cannot name a per-row owner); parameter `fields` with a secret
     /// `dependsOn` source or a `current_password` input without its `autocomplete` token
-    /// (D112 items 1 and 4).
+    /// (D112 items 1 and 4); a built command without an icon (D251 item 1; a command read
+    /// from a payload is exempt, also after later changes).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let key = self.key.escape_debug();
+        if !self.from_wire.0 && self.icon.as_deref().is_none_or(str::is_empty) {
+            return Some(format!(
+                "command `{key}`: every command needs an icon, set it with `.icon(..)` (D251)"
+            ));
+        }
         let placed = self.scope == CommandScope::Global && self.kind == CommandKind::Modal;
         if !placed && self.modal.as_ref().is_some_and(FormRef::is_keyless) {
             return Some(format!(
@@ -457,12 +463,6 @@ impl Serialize for Command {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
-        }
-        if !self.from_wire.0 && self.icon.is_none() {
-            return Err(serde::ser::Error::custom(format!(
-                "command `{}`: every command needs an icon, set it with `.icon(..)` (D251)",
-                self.key.escape_debug()
-            )));
         }
         Command::serialize(self, serializer)
     }
