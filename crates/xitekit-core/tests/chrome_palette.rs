@@ -277,7 +277,10 @@ fn datetime_settings_carry_a_formatting_locale_and_numeric_dates_d252() {
     for tag in ["uk", "en-GB", "fil"] {
         assert!(xitekit_core::is_locale_tag(tag), "{tag}");
     }
-    for tag in ["en_US", "EN", "en-gb", "e", "engl", "en-GBR", "uk-", ""] {
+    for tag in [
+        "en_US", "EN", "en-gb", "e", "engl", "en-GBR", "uk-", "", "ük", "uk-ÜA", "en-GB-x",
+        "en--GB", "-GB", "uk\n",
+    ] {
         assert!(!xitekit_core::is_locale_tag(tag), "{tag}");
     }
     assert!(serde_json::to_value(DatetimeSettings::new().locale("en_US")).is_err());
