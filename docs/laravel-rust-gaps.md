@@ -637,7 +637,8 @@ says `419`; the workaround is `csrf_errors` (gap 22).
     keep what `validate` does: the demo's `credentials` (`examples/demo/src/pages.rs`) spends
     one hash at the configured rounds for a missing account or a hash that is not bcrypt,
     checks a hash at other rounds while making one and stores the new hash once the password
-    matches. Prefer `validate` whenever its limit fits.
+    matches. It emits no `CredentialsValidated` event, which `validate` does. Prefer `validate`
+    whenever its limit fits.
   The framework's refusal ignores `PageForm::on_throttle`: the key is the user type's
   `LOGIN_FIELD` and the text is laravel-rust's.
   Tests: `tests/login_throttle.rs` (the framework's answers through `page_form_errors`), the

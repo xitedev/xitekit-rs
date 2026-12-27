@@ -3074,3 +3074,63 @@ async fn pages_of_an_ended_session_redirect_to_the_sign_in_page_d168() {
         assert_eq!(response.header("access-control-allow-origin"), None);
     }
 }
+
+/// The demo's own password check (`credentials`, gap 25) keeps what `Auth::validate` does: a
+/// hash at other rounds than the configured ones signs in and is replaced, a wrong password
+/// leaves it, and a hash that is not bcrypt matches no password.
+#[laravel::test]
+async fn the_login_rehashes_other_rounds_and_refuses_non_bcrypt_hashes() {
+    use laravel::auth::UserProvider as _;
+    use laravel::hash::{PasswordHash, needs_rehash};
+
+    let app = demo();
+    let users = app
+        .scope(async || laravel::container::resolve::<crate::users::DemoUsers>().await)
+        .await
+        .unwrap();
+    let viewer = user(&app, 2).await;
+    let login = |password: &str| {
+        app.post(xitekit_core::auth::LOGIN)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"email": viewer.email, "password": password}}))
+    };
+    let stored = || async {
+        app.scope(async || users.find(&2).await)
+            .await
+            .unwrap()
+            .unwrap()
+            .password
+    };
+
+    let weak = app
+        .scope(async || {
+            let weak = PasswordHash::from(bcrypt::hash(crate::users::DEMO_PASSWORD, 4).unwrap());
+            let weak = if needs_rehash(&weak) {
+                weak
+            } else {
+                PasswordHash::from(bcrypt::hash(crate::users::DEMO_PASSWORD, 5).unwrap())
+            };
+            assert!(needs_rehash(&weak));
+            users.update_password(&viewer, &weak).await.map(|()| weak)
+        })
+        .await
+        .unwrap();
+
+    login(SUBMITTED).await.assert_status(422);
+    assert_eq!(stored().await, weak);
+
+    login(crate::users::DEMO_PASSWORD).await.assert_status(200);
+    let fresh = stored().await;
+    assert_ne!(fresh, weak);
+    assert!(!app.scope(async || needs_rehash(&fresh)).await);
+
+    app.scope(async || {
+        users
+            .update_password(&viewer, &PasswordHash::from(crate::users::DEMO_PASSWORD))
+            .await
+    })
+    .await
+    .unwrap();
+    login(crate::users::DEMO_PASSWORD).await.assert_status(422);
+}

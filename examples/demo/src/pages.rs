@@ -180,7 +180,8 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 /// the demo's declared limit allows (a case's `auth.loginThrottle`, or a case that lifts the
 /// limits). An application without such a limit calls `validate` instead (gap 25).
 ///
-/// What `validate` does is kept: a missing account or a hash that is not bcrypt spends one hash
+/// The timing padding and the rehash of `validate` are kept (not its `CredentialsValidated`
+/// event): a missing account or a hash that is not bcrypt spends one hash
 /// at the configured rounds, and a hash at other rounds is checked while one is made, so every
 /// answer takes at least as long as a check at the configured rounds; a hash at other rounds is
 /// replaced once the password matches.
