@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+On laravel-rust 0.7 (XIT-595; 0.6 was skipped). The next release is 1.9.0: the minor follows laravel-rust's (`docs/compatibility.md`).
+
+- Build (XIT-595): `laravel-rust = "0.7"` and `laravel-rust-database = "0.7"` (core feature `laravel-rust-columns`); Cargo.lock on 0.7.0. The spatie crates already accept it (`>=0.3, <1.0`). The breaking changes of 0.6 and 0.7 (new English plural rules for default table names and resource parameters, `isolated_for`, `RelationAggregate<u64>`, new fields on `S3Disk`, `Mail`, `Anthropic`, `Cloud` and `App` (`asset_url`), new AI type fields, the `distinct` rule, the `token_can` and `two_factor` names of `#[derive(Authenticatable)]`) touch none of these crates: no model, migration, `ip_address` column or config literal of theirs is affected.
+- Gaps 22 to 24 (`docs/laravel-rust-gaps.md`) still hold on 0.7; their workarounds and tests are unchanged. New gap 25: since 0.6, `Auth::validate` and `attempt` throttle logins themselves (five a minute per login and client network; `validate`'s limit is fixed) and answer a 429 validation error under the login field, not `TooManyAttempts`.
+- Demo (XIT-595): the login checks the password itself (`credentials`: the provider's `find_for_login`, `hash::check`, one `hash::make` for a missing account) instead of `Auth::validate`, so the limit it declares (`auth.loginThrottle`, D178) is the only one and a case that lifts the limits is not refused by the framework's.
+
+### Behaviour to adopt
+
+- Applications move to laravel-rust 0.7 together with this release (one laravel-rust in the build) and apply its upgrade guide (`docs/upgrade.md` in the crate, v0.6.0 and v0.7.0): check default table names of irregular models, `ip_address(..)` columns (`inet` on PostgreSQL from a fresh migration, so a `String` field fails), `ASSET_URL`.
+- A login that calls `Auth::validate` before `TwoFactor::sign_in` is throttled by the framework now. Remove a counter of your own that applies the same five-a-minute limit, so attempts are not counted twice. Keep one, checked before `validate` and no looser, only when JSON clients must get D26's `429` with `Retry-After`, or for a stricter limit (`docs/guide/auth.md`, gap 25). Keep the framework's own two-factor and personal access tokens off next to xitekit's: no `two_factor` field or `token_can` method on a `#[derive(Authenticatable)]` user, no `PendingLogin::with_two_factor`, no `Auth::attempt` (it signs in without `TwoFactor::sign_in`).
+
 Pinned to xitekit-spec main `52af8cf` (D251, D252; version text 1.10.0).
 
 - Added (XIT-594, spec D252): `DatetimeSettings::locale(..)` sends `xk.datetime.locale`, the locale that formats dates and times apart from the interface language, and `DateStyle::Numeric` sends `dateStyle: "numeric"` (`26.12.2026` in `uk`). `is_locale_tag` checks `common.schema.json#/$defs/locale`; a bad tag fails serialization and reading. Additive: `DateStyle` and `DatetimeSettings` are `#[non_exhaustive]`, so a wildcard arm now also receives `Numeric`. Older renderers ignore `locale` and read `numeric` as `medium`.

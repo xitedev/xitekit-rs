@@ -4,7 +4,7 @@ Where laravel-rust and the xitekit contract (renderer `xitekit-vue`) don't line 
 this repository does about each.
 
 The gaps were found against laravel-rust 0.2.0 and spec 0.6.0-alpha.7 (`fcccae4`). Since 1.1.0
-the crates built on laravel-rust 0.3; since XIT-553 (1.7.0) on 0.4, and since XIT-579 (1.8.0) they build on 0.5, and the adapter
+the crates built on laravel-rust 0.3; since XIT-553 (1.7.0) on 0.4, since XIT-579 (1.8.0) on 0.5, and since XIT-595 (1.9.0) they build on 0.7 (0.6 was skipped), and the adapter
 tests that pin each workaround pass there.
 Evidence lines were taken on 0.2.0, inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`. New on 0.3: a
@@ -31,9 +31,10 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 | 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | D48: the page with `props.errors` (`table_query`, `Page::query_errors`); `table_query_errors` for plain JSON |
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
-| 22 | laravel-rust 0.3 to 0.5 answer a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
-| 23 | On MySQL, laravel-rust 0.3 to 0.5 `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
-| 24 | laravel-rust 0.4 and 0.5 start every request in a new context, outside the caller's transaction | The dev MCP page tools run only on read-only connections, checked on every call (D248) |
+| 22 | laravel-rust 0.3 to 0.7 answer a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
+| 23 | On MySQL, laravel-rust 0.3 to 0.7 `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
+| 24 | laravel-rust 0.4 to 0.7 start every request in a new context, outside the caller's transaction | The dev MCP page tools run only on read-only connections, checked on every call (D248) |
+| 25 | Since laravel-rust 0.6, `Auth::validate` and `attempt` throttle logins themselves (5 a minute per login and client network; `validate`'s limit is fixed) and answer a validation error with status 429, not `TooManyAttempts`: a JSON client gets no `Retry-After` and a body with `errors` | Inertia visits behind `PageForm` already get D26's 303 with the message under the login field; a JSON login is not D26. Documented; the demo checks the password itself so its declared limit is the only one |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -560,7 +561,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 - **Upstream request** (not filed). Answer a malformed private or presence name with the same
   `403` as a refused one.
 
-## 22. A CSRF token mismatch answers `403` (laravel-rust 0.3 to 0.5)
+## 22. A CSRF token mismatch answers `403` (laravel-rust 0.3 to 0.7)
 
 - **What.** The spec's security model answers a missing or stale CSRF token with `419`, which
   a renderer hands to session expiry. laravel-rust 0.3 answers its `TokenMismatch` with `403`
@@ -575,7 +576,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   An Inertia request (any `X-Inertia` header) gets `{message}` from `csrf_errors`' renderer
   instead of the HTML page, which the cases refuse for a refused CSRF step (D230).
 
-## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3 to 0.5)
+## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3 to 0.7)
 
 - **What.** laravel-rust 0.3 talks to MySQL through `mysql_async` without `CLIENT_FOUND_ROWS`,
   so `update` returns the rows it changed, as PHP's PDO does; 0.2 (sqlx) returned the rows it
@@ -587,14 +588,14 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   only when the row is no longer at the lock, inside the same transaction. Applications with a
   lock-checked write on MySQL need the same check. The adapter itself uses no update counts.
 
-## 24. A request does not join the caller's transaction (laravel-rust 0.4 and 0.5)
+## 24. A request does not join the caller's transaction (laravel-rust 0.4 to 0.7)
 
 - **What.** D248 item 4 runs a page's GET handler for `describe-page` and `page-schema` so that
   it writes nothing. The natural way is an in-process request inside a transaction that is
-  rolled back. laravel-rust 0.5 builds a new `Context` for every request, with no transaction,
+  rolled back. laravel-rust 0.7 builds a new `Context` for every request, with no transaction,
   so the handler's queries take another pool connection: on SQLite they wait on the caller's
   write lock ("database is locked"), and on Postgres or MySQL they would commit.
-- **Evidence.** `laravel-rust-core-0.5.0/src/context/mod.rs:760,778` (a new `Context` per request, `transaction: None`; on 0.4 the same in its `kernel.rs`).
+- **Evidence.** `laravel-rust-core-0.7.0/src/context/mod.rs:488-505` (`Context::from_parts`, a new `Context` per request, `transaction: None`; on 0.5 `context/mod.rs:760,778`, on 0.4 the same in its `kernel.rs`).
 - **Here.** Worked around (XIT-565, RS-157): the page tools run only while every connection the
   application names is read-only for the process (Postgres `transaction_read_only`, MySQL
   `@@session.transaction_read_only`, MariaDB `@@session.tx_read_only`, both only when every
@@ -604,6 +605,41 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   allows this form (D248 item 4). Tests: `examples/demo/src/tests_dev_mcp.rs`.
 - **Upstream request** (for laravel-rust, not filed). A testing request that runs in the
   caller's context and transaction.
+
+## 25. `Auth::validate` throttles logins itself (laravel-rust 0.6 and later)
+
+- **What.** Since laravel-rust 0.6, `Auth::validate` and `Auth::attempt` count every login
+  attempt before checking the password: five a minute per login (case, accents and surrounding
+  whitespace ignored) and client network (an IPv4 address or an IPv6 `/64`), cleared when the
+  password matches. `attempt(..).throttle(limit)` changes the limit; `validate` has no such
+  option. Over the limit both fail with `Error::new(429, InvalidInput)`: the message ("Too many
+  login attempts. Please try again in N seconds.") under the user type's `LOGIN_FIELD`. That
+  is a form error, not `TooManyAttempts`, so the answer carries no `Retry-After`.
+- **Evidence.** `laravel-rust-http-0.7.0/src/auth/guard.rs:42` (`LOGIN_LIMIT`, five a minute),
+  `:694-705` (`validate` counts with that limit), `:970-997` (`limit_login`: the key, the
+  `LoginThrottled` event, the 429 `InvalidInput`), `:1370-1373` (`PendingAttempt::throttle`).
+  `docs/upgrade.md` of the crate, v0.6.0, "Login throttling".
+- **The spec.** D26: an Inertia submit over a limit gets `303` back with the message under one
+  key (`email` on `auth.*` presets); any other client gets `429` with `Retry-After` and exactly
+  `{message}`. D178: a backend applies the login limit it declares (`auth.loginThrottle`).
+- **Here.** On a route behind `PageForm`, `page_form_errors` renders the framework's error like
+  any other failed submit: an Inertia visit gets the `303` with the message under the login
+  field, as D26 asks. A JSON client gets `429` with `{message, errors}` and no `Retry-After`,
+  which is not D26. The adapter does not rewrite it: the remaining wait is only in the
+  translated message. Applications choose one of:
+  - rely on the framework's limit (the usual case: the xitekit login form is an Inertia form)
+    and remove their own counter for the same key, so attempts are not counted twice;
+  - keep their own `rate_limit::attempt(..)??` before `validate`, no looser than five a minute
+    per login and `ip_network`, when JSON clients must get D26's answer: theirs answers first,
+    and the framework's limit stays a backstop;
+  - check the password without `validate` when the declared limit is looser or must be lifted
+    (the demo: `credentials` in `examples/demo/src/pages.rs`, the provider's `find_for_login`,
+    `hash::check`, and one `hash::make` for a missing account so the answer takes as long).
+  Tests: the demo's `login_throttle_d178`, `the_declared_login_limit_is_the_one_applied_d178`,
+  `a_lock_that_lets_the_correct_password_through_fails_d178` and `sign_up_link_d158` (a case
+  that lifts the limits).
+- **Upstream request** (for laravel-rust, not filed). A throttle option on `validate`, and the
+  throttled login answered as `TooManyAttempts` with `Retry-After` for JSON clients.
 
 ## Behaviour this repository relies on
 
@@ -617,10 +653,10 @@ break it.
   (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
   `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
 - **The signed-in user is the session key `_auth.web.id`.** `IdleTimeout` reads it to tell a
-  signed-in session from a guest's (`laravel-rust-http-0.5.0/src/session/mod.rs:523`). If the key changes, no session counts
+  signed-in session from a guest's (`laravel-rust-http-0.7.0/src/session/mod.rs:520`). If the key changes, no session counts
   as signed in, nothing is signed out, and `tests/idle.rs` fails.
 - **The intended page is the session key `url.intended`.** `intended_page` reads it under
-  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.5.0/src/auth/mod.rs:164`).
+  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.7.0/src/auth/mod.rs:205`).
   If the key changes, `intended_page` returns its fallback, and the demo test fails.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the

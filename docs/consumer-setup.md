@@ -137,11 +137,11 @@ transcript below is from that time):
 - without such a lock, it resolves and then fails to compile with `E0308` (two `laravel`
   crates, above).
 
-The crates themselves pin nothing here: they ask for `laravel-rust = "0.5"` (caret) and have no
+The crates themselves pin nothing here: they ask for `laravel-rust = "0.7"` (caret) and have no
 direct `inertia-laravel-rust` dependency, so there is nothing to loosen on this side. Adding the
 patch fixes both cases, with or without an old lock: cargo updates `inertia-laravel-rust` to
 0.1.2 (`Updating inertia-laravel-rust v0.1.1 -> v0.1.2`) and builds one laravel-rust. An
-application on laravel-rust 0.5 from crates.io needs no patch at all. The patch only applies
+application on laravel-rust 0.7 from crates.io needs no patch at all. The patch only applies
 while the branch's version still matches `0.5` (cargo warns "patch ... was not used"
 otherwise). This repository's `canary (laravel-rust 0.x)` CI job checks the crates against that
 branch (`scripts/canary.sh`).

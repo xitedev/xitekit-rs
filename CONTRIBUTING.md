@@ -53,14 +53,14 @@ patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/
 
 Notes:
 
-- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.5 and the contract differ.
+- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.7 and the contract differ.
 - [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
 
 ## Versions
 
-The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3, 1.7 with 0.4, 1.8 with 0.5); a change
+The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3, 1.7 with 0.4, 1.8 with 0.5, 1.9 with 0.7); a change
 of xitekit-rs alone bumps the patch. 1.2 to 1.6 went out on laravel-rust 0.3 by mistake and stay
-as they are; 1.7.0 brought laravel-rust 0.4, and 1.8.0 brings 0.5. Details and
+as they are; 1.7.0 brought laravel-rust 0.4, 1.8.0 brought 0.5, and 1.9.0 brings 0.7 (0.6 was skipped). Details and
 the table of releases: [`docs/compatibility.md`](docs/compatibility.md), "Version policy".
 
 ## Code

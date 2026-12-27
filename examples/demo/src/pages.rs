@@ -123,11 +123,12 @@ pub struct Login {
     remember: bool,
 }
 
-/// `POST /_xk/auth/login` (and `/login`). Attempts are limited per email and IP with the
-/// framework rate limiter (`DemoOptions::login_limit`, 5 a minute by default). The attempt is
-/// taken before the password, atomically, so a locked email refuses the correct one too and
-/// parallel guesses cannot pass one check together; a sign-in clears it, a refused attempt is
-/// not counted (D178). Over the limit, `TooManyAttempts` goes to
+/// `POST /_xk/auth/login` (and `/login`). Attempts are limited per email and client network
+/// with the framework rate limiter (`DemoOptions::login_limit`, 5 a minute by default). The
+/// attempt is taken before the password, atomically, so a locked email refuses the correct one
+/// too and parallel guesses cannot pass one check together; a sign-in clears it, a refused
+/// attempt is not counted (D178). The password is checked by [`credentials`], not
+/// `Auth::validate`, so this limit is the only one. Over the limit, `TooManyAttempts` goes to
 /// `page_form_errors`: an Inertia visit is sent back to `/login` with the message under `email`
 /// (see [`login_throttle`]), a JSON client gets `429` with `Retry-After`. A wrong password is a
 /// 422 with the error on `email`; success redirects to the page the guest wanted, or
@@ -142,10 +143,7 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     let key = format!("login:{}|{}", login.email, login.request().ip_network());
     #[cfg(test)]
     let checked_later = options.password_before_limit
-        && auth
-            .validate(&login.email, &login.password)
-            .await?
-            .is_some();
+        && credentials(&login.email, &login.password).await?.is_some();
     #[cfg(not(test))]
     let checked_later = false;
     if options.submit_limits && !checked_later {
@@ -154,7 +152,7 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     // Remember-me only where the demo offers it (`DemoOptions`), whatever the client posts.
     let remember = login.remember && options.remember;
-    let Some(user) = auth.validate(&login.email, &login.password).await? else {
+    let Some(user) = credentials(&login.email, &login.password).await? else {
         return Err(xitekit_laravel_rust::invalid(
             &ValidationError::new().error("email", LOGIN_FAILED),
         ));
@@ -175,6 +173,21 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     flows
         .sign_in(login.request(), &auth, &user, remember, "/dashboard")
         .await
+}
+
+/// The account whose email and password match. Not `Auth::validate`: since laravel-rust 0.6 it
+/// also counts five attempts a minute per login and client network, which would refuse logins
+/// the demo's declared limit allows (a case's `auth.loginThrottle`, or a case that lifts the
+/// limits). A missing account spends one hash, so the answer takes as long either way.
+async fn credentials(email: &str, password: &Password) -> laravel::Result<Option<User>> {
+    let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
+    let Some(user) = laravel::auth::UserProvider::find_for_login(&*users, email).await? else {
+        laravel::hash::make(password.as_str()).await?;
+        return Ok(None);
+    };
+    Ok(laravel::hash::check(password.as_str(), &user.password)
+        .await
+        .then_some(user))
 }
 
 /// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `303` to
