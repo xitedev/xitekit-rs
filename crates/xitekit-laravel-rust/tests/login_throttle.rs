@@ -125,8 +125,11 @@ fn app() -> Application {
         .create()
 }
 
+/// A synthetic password that matches no account.
+const SUBMITTED: &str = "Synthetic-Pass-4417";
+
 fn body() -> Value {
-    json!({"values": {"email": "user@example.test", "password": "Synthetic-Pass-4417"}})
+    json!({"values": {"email": "user@example.test", "password": SUBMITTED}})
 }
 
 #[laravel::test]
