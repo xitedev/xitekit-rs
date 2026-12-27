@@ -5,7 +5,7 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.10.0`, pinned in
   [`spec.lock`](../spec.lock) to commit `52af8cf` (spec main after tag `v1.10.0`, decisions D35–D252).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
-- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.5.
+- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.7.
 
 ## Spec versions
 
@@ -42,20 +42,21 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 | `1.1.0` to `1.6.3` | `0.3` |
 | `1.7.0`, `1.7.1`, `1.7.2`, `1.7.3` | `0.4` |
 | `1.8.0`, `1.8.1`, `1.8.2`, `1.8.3` | `0.5` |
+| Unreleased (1.9.0) | `0.7` |
 
 ## Version policy
 
 - The minor (second number) of xitekit-rs follows the minor of laravel-rust: 1.0 goes with
-  laravel-rust 0.2, 1.1 with 0.3, 1.7 with 0.4, 1.8 with 0.5.
+  laravel-rust 0.2, 1.1 with 0.3, 1.7 with 0.4, 1.8 with 0.5, 1.9 with 0.7 (0.6 was skipped).
 - 1.2.0 to 1.6.1 were released on laravel-rust 0.3 by mistake. The owner kept them as they are
   (2026-12-13); released versions are never renumbered.
 - A change of xitekit-rs alone, without a new laravel-rust minor, bumps the patch (third
-  number). The release on laravel-rust 0.4 was 1.7.0 (XIT-553), the one on 0.5 is 1.8.0 (XIT-579); spec 1.7.0 (D245–D247) ships
+  number). The release on laravel-rust 0.4 was 1.7.0 (XIT-553), the one on 0.5 was 1.8.0 (XIT-579), the one on 0.7 is 1.9.0 (XIT-595); spec 1.7.0 (D245–D247) ships
   in 1.7.1 (XIT-556), a patch by this rule although it adds API; specs 1.8.0 and 1.9.0
   (D248, D249) ship in 1.7.2 (XIT-576), likewise.
 - `@xitedev/xitekit` (xitekit-vue) and xitekit-php version by compatibility with the spec, not
   by laravel-rust.
-- laravel-rust is at 0.5.0 now (the latest on crates.io, published 2026-12-22).
+- laravel-rust is at 0.7.0 now (the latest on crates.io; 0.6.0 and 0.7.0 were both published 2026-12-26).
 
 ## xitekit packages by spec version
 

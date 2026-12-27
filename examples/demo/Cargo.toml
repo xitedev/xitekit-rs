@@ -1,6 +1,6 @@
 [package]
 name = "xitekit-demo"
-description = "Demo app: xitekit login, profile and a protected page on laravel-rust 0.5. Synthetic data only."
+description = "Demo app: xitekit login, profile and a protected page on laravel-rust 0.7. Synthetic data only."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ xitekit-core.workspace = true
 xitekit-laravel-rust = { workspace = true, features = ["model-options", "mcp", "table-views", "dev-mcp", "spatie-activitylog", "typed"] }
 # `minijinja`: the root view is the template `resources/views/app.html`.
 laravel-rust = { workspace = true, features = ["minijinja", "database-sqlite"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "sync"] }
 serde_json.workspace = true
 # Random remember tokens after a reset or number change (already in the tree).
 getrandom = "0.4"
@@ -34,6 +34,8 @@ url = "2"
 sha2 = "0.11"
 # Signs synthetic Telegram ID tokens (already in the tree).
 ring = "0.17"
+# Password hashes at other rounds than the configured ones (already in the tree).
+bcrypt = "0.19"
 base64 = "0.23"
 
 [lints]

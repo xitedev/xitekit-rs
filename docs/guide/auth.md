@@ -119,6 +119,12 @@ let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor-chall
     .allow(["/logout", xitekit_core::auth::LOGOUT]);
 ```
 
+laravel-rust 0.6 and later have two-factor and personal access tokens of their own. Keep them
+off next to these flows: on a `#[derive(Authenticatable)]` user, don't name a field
+`two_factor` (the derive reads it as the framework's credentials; rename it and keep the column
+with `#[column("two_factor")]`) or a method `token_can`, and don't call
+`PendingLogin::with_two_factor`.
+
 `TwoFactor::limits(TwoFactorLimits { .. })` tightens the challenge lifetime (default 15
 minutes), the tries per challenge (5) and the per-actor throttle (10 per 15 minutes); a limit
 looser than D76 allows panics. `NewEnrollment::existing(&user, secret, &codes, last_step)`
@@ -128,7 +134,16 @@ through `TwoFactorStore::enable`.
 - Login: after `Auth::validate`, call `flows.sign_in(request, &auth, &user, remember, "/dashboard")`
   instead of `signed_in`. Without two-factor it signs in; with it, it keeps a challenge in the
   cache (opaque id in the session, 15 minutes, 5 tries) and redirects to the challenge page.
-  `remember` is applied only after the second step.
+  `remember` is applied only after the second step. Don't use `Auth::attempt` here: it signs
+  in itself and skips these flows.
+- Login throttle: since laravel-rust 0.6, `Auth::validate` itself allows five attempts a
+  minute per login and client network, so don't count the same attempts again with
+  `rate_limit::attempt`. Its refusal reaches an Inertia visit as D26's 303 with the message
+  under the login field, but a JSON client gets a 429 without `Retry-After`. Keep a counter of
+  your own only for that, or for a stricter limit. A looser limit (a declared
+  `auth.loginThrottle` above five a minute, D178) cannot go through `validate`: it needs a
+  password check of its own that pads and rehashes as `validate` does
+  ([`docs/laravel-rust-gaps.md`](../laravel-rust-gaps.md), gap 25).
 - Challenge: `GET /two-factor-challenge` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
   never the account's email); `POST auth::TWO_FACTOR` calls `flows.challenge(&mut request, &auth)`
   behind `PageForm`. One message (`CODE_INVALID`) for every wrong code; both or neither field
