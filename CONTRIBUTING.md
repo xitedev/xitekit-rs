@@ -44,7 +44,7 @@ bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (
 The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` when a maintainer starts it
 (`workflow_dispatch`, [`docs/ci.md`](docs/ci.md)). It is informational (`continue-on-error`): it patches crates.io's
 laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
-red canary means the next 0.5.x release would break these crates, not that the change
+red canary means the next 0.7.x release would break these crates, not that the change
 did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
 patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
 

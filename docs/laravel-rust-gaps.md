@@ -632,10 +632,16 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   - keep their own `rate_limit::attempt(..)??` before `validate`, no looser than five a minute
     per login and `ip_network`, when JSON clients must get D26's answer: theirs answers first,
     and the framework's limit stays a backstop;
-  - check the password without `validate` when the declared limit is looser or must be lifted
-    (the demo: `credentials` in `examples/demo/src/pages.rs`, the provider's `find_for_login`,
-    `hash::check`, and one `hash::make` for a missing account so the answer takes as long).
-  Tests: the demo's `login_throttle_d178`, `the_declared_login_limit_is_the_one_applied_d178`,
+  - check the password without `validate` when the declared limit is looser than five a
+    minute or must be lifted, since `validate`'s own limit cannot be raised. The check must
+    keep what `validate` does: the demo's `credentials` (`examples/demo/src/pages.rs`) spends
+    one hash at the configured rounds for a missing account or a hash that is not bcrypt,
+    checks a hash at other rounds while making one and stores the new hash once the password
+    matches. Prefer `validate` whenever its limit fits.
+  The framework's refusal ignores `PageForm::on_throttle`: the key is the user type's
+  `LOGIN_FIELD` and the text is laravel-rust's.
+  Tests: `tests/login_throttle.rs` (the framework's answers through `page_form_errors`), the
+  demo's `login_throttle_d178`, `the_declared_login_limit_is_the_one_applied_d178`,
   `a_lock_that_lets_the_correct_password_through_fails_d178` and `sign_up_link_d158` (a case
   that lifts the limits).
 - **Upstream request** (for laravel-rust, not filed). A throttle option on `validate`, and the

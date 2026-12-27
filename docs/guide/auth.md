@@ -140,7 +140,9 @@ through `TwoFactorStore::enable`.
   minute per login and client network, so don't count the same attempts again with
   `rate_limit::attempt`. Its refusal reaches an Inertia visit as D26's 303 with the message
   under the login field, but a JSON client gets a 429 without `Retry-After`. Keep a counter of
-  your own only for that, or for a stricter limit
+  your own only for that, or for a stricter limit. A looser limit (a declared
+  `auth.loginThrottle` above five a minute, D178) cannot go through `validate`: it needs a
+  password check of its own that pads and rehashes as `validate` does
   ([`docs/laravel-rust-gaps.md`](../laravel-rust-gaps.md), gap 25).
 - Challenge: `GET /two-factor-challenge` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
   never the account's email); `POST auth::TWO_FACTOR` calls `flows.challenge(&mut request, &auth)`

@@ -178,16 +178,39 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 /// The account whose email and password match. Not `Auth::validate`: since laravel-rust 0.6 it
 /// also counts five attempts a minute per login and client network, which would refuse logins
 /// the demo's declared limit allows (a case's `auth.loginThrottle`, or a case that lifts the
-/// limits). A missing account spends one hash, so the answer takes as long either way.
+/// limits). An application without such a limit calls `validate` instead (gap 25).
+///
+/// What `validate` does is kept: a missing account or a hash that is not bcrypt spends one hash
+/// at the configured rounds, and a hash at other rounds is checked while one is made, so every
+/// answer takes at least as long as a check at the configured rounds; a hash at other rounds is
+/// replaced once the password matches.
 async fn credentials(email: &str, password: &Password) -> laravel::Result<Option<User>> {
     let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
-    let Some(user) = laravel::auth::UserProvider::find_for_login(&*users, email).await? else {
+    let user = laravel::auth::UserProvider::find_for_login(&*users, email).await?;
+    let Some(user) = user.filter(|user| is_bcrypt(user.password.as_ref())) else {
         laravel::hash::make(password.as_str()).await?;
         return Ok(None);
     };
-    Ok(laravel::hash::check(password.as_str(), &user.password)
-        .await
-        .then_some(user))
+    if !laravel::hash::needs_rehash(&user.password) {
+        return Ok(laravel::hash::check(password.as_str(), &user.password)
+            .await
+            .then_some(user));
+    }
+    let (matches, fresh) = tokio::join!(
+        laravel::hash::check(password.as_str(), &user.password),
+        laravel::hash::make(password.as_str()),
+    );
+    if !matches {
+        return Ok(None);
+    }
+    laravel::auth::UserProvider::update_password(&*users, &user, &fresh?).await?;
+    laravel::auth::UserProvider::find(&*users, &user.id).await
+}
+
+fn is_bcrypt(hash: &str) -> bool {
+    ["$2y$", "$2b$", "$2a$"]
+        .iter()
+        .any(|prefix| hash.starts_with(prefix))
 }
 
 /// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `303` to

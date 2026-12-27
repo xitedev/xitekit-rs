@@ -13,7 +13,7 @@ xitekit-core.workspace = true
 xitekit-laravel-rust = { workspace = true, features = ["model-options", "mcp", "table-views", "dev-mcp", "spatie-activitylog", "typed"] }
 # `minijinja`: the root view is the template `resources/views/app.html`.
 laravel-rust = { workspace = true, features = ["minijinja", "database-sqlite"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "sync"] }
 serde_json.workspace = true
 # Random remember tokens after a reset or number change (already in the tree).
 getrandom = "0.4"
