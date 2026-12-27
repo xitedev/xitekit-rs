@@ -7,3 +7,8 @@
 # passed the made-up password "Synthetic-Pass-4417" next to the word "password". The next
 # commit moved it into a constant, so the tree and a squash of the branch have no finding.
 d4319a591f1d6230f5ff17f22238dd54636281f9:crates/xitekit-core/tests/decisions.rs:generic-api-key:67
+# Synthetic, non-secret test value in XIT-595: the gap 25 test in login_throttle.rs passed the
+# made-up password "Synthetic-Pass-4417" next to the word "password" in the branch commit and
+# its squash on main. The next commit moved it into a constant (owner's choice, 2026-12-27).
+4266151e5f0c7eb8e178fac9a43a8a3d619ab46d:crates/xitekit-laravel-rust/tests/login_throttle.rs:generic-api-key:129
+909f51038808501ed89434980f9752f4af976cf7:crates/xitekit-laravel-rust/tests/login_throttle.rs:generic-api-key:129
