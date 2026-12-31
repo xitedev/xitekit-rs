@@ -127,7 +127,7 @@ async fn confirm_endpoint(
         form.request(),
         &auth,
         form.password.as_ref().unwrap_or(&empty),
-        confirm::default_password_limit(),
+        impersonating(form.request()),
         "/home",
     )
     .await
@@ -147,12 +147,16 @@ fn routes(route: &mut Router) {
             Ok(Json(json!({"ok": true})))
         },
     );
-    let guard = RequirePassword::within(WINDOW)
+    let guard = RequirePassword::within(WINDOW, impersonating)
         .page("/confirm-password")
-        .home("/home")
-        .impersonated(impersonating);
+        .back_to("/items")
+        .home("/home");
     route.get("/keys", protected).middleware(guard.clone());
-    route.post("/_xk/keys", protected).middleware(guard);
+    route.get("/_xk/keys", protected).middleware(guard.clone());
+    route.post("/_xk/keys", protected).middleware(guard.clone());
+    route
+        .post("/_xk/other", protected)
+        .middleware(RequirePassword::within(WINDOW, impersonating).home("/home"));
 }
 
 fn app() -> Application {
@@ -293,41 +297,48 @@ async fn an_inertia_visit_is_sent_to_the_page_with_303_and_back_to_a_target_the_
         .assert_status(303)
         .assert_header("location", "/keys?tab=all");
 
-    // A write goes back to its `return`, never to `Referer`.
-    let mut browser = signed_in(&app).await;
-    browser
-        .send(
-            inertia_visit(app.post("/_xk/keys?return=%2Fitems"), "")
-                .header("Referer", "http://localhost/elsewhere"),
-        )
-        .await
-        .assert_status(303);
-    browser
-        .send(
-            inertia_visit(app.post("/_xk/auth/confirm-password"), "")
-                .json(json!({"password": RIGHT})),
-        )
-        .await
-        .assert_status(303)
-        .assert_header("location", "/items");
+    // A write goes back to its D40 `return` on the known page, never to `Referer`.
+    for (body, back) in [
+        (json!({"return": "/items?page=2"}), "/items?page=2"),
+        (json!({"return": "/elsewhere"}), "/items"),
+        (json!({"return": "//evil.example/items"}), "/items"),
+        (json!({}), "/items"),
+    ] {
+        let mut browser = signed_in(&app).await;
+        browser
+            .send(
+                inertia_visit(app.post("/_xk/keys"), "")
+                    .header("Referer", "http://localhost/elsewhere")
+                    .json(body),
+            )
+            .await
+            .assert_status(303);
+        browser
+            .send(
+                inertia_visit(app.post("/_xk/auth/confirm-password"), "")
+                    .json(json!({"password": RIGHT})),
+            )
+            .await
+            .assert_status(303)
+            .assert_header("location", back);
+    }
 
-    // Without a usable `return`: home.
-    let mut browser = signed_in(&app).await;
-    browser
-        .send(inertia_visit(
-            app.post("/_xk/keys?return=https%3A%2F%2Fevil.example"),
-            "",
-        ))
-        .await
-        .assert_status(303);
-    browser
-        .send(
-            inertia_visit(app.post("/_xk/auth/confirm-password"), "")
-                .json(json!({"password": RIGHT})),
-        )
-        .await
-        .assert_status(303)
-        .assert_header("location", "/home");
+    // No known page, or a protocol GET: home.
+    for request in [
+        inertia_visit(app.post("/_xk/other"), "").json(json!({"return": "/items"})),
+        inertia_visit(app.get("/_xk/keys"), ""),
+    ] {
+        let mut browser = signed_in(&app).await;
+        browser.send(request).await.assert_status(303);
+        browser
+            .send(
+                inertia_visit(app.post("/_xk/auth/confirm-password"), "")
+                    .json(json!({"password": RIGHT})),
+            )
+            .await
+            .assert_status(303)
+            .assert_header("location", "/home");
+    }
 }
 
 #[laravel::test]
@@ -343,6 +354,40 @@ async fn failed_passwords_share_one_limit_per_actor() {
     throttled.assert_status(429);
     assert!(throttled.headers().contains_key("retry-after"));
     assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
+
+    // An Inertia submit over the limit gets the throttle message under `password`, not a 429.
+    let submit = browser
+        .send(
+            inertia_visit(app.post("/_xk/auth/confirm-password"), "")
+                .json(json!({"password": RIGHT})),
+        )
+        .await;
+    assert_ne!(submit.status(), 429);
+    assert_ne!(submit.status(), 303);
+    assert!(!submit.json()["errors"]["password"].is_null());
+    assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
+}
+
+#[laravel::test]
+async fn a_wrong_password_on_an_inertia_submit_confirms_nothing() {
+    let app = app();
+    let mut browser = signed_in(&app).await;
+    let submit = browser
+        .send(
+            inertia_visit(app.post("/_xk/auth/confirm-password"), "")
+                .json(json!({"password": "wrong-password"})),
+        )
+        .await;
+    assert_ne!(submit.status(), 303);
+    assert_eq!(
+        submit.json()["errors"]["password"],
+        json!(["This password is incorrect."])
+    );
+    assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
+    json_call(app.post("/_xk/auth/confirm-password"))
+        .json(json!({"password": RIGHT}))
+        .await
+        .assert_status(401);
 }
 
 #[laravel::test]
@@ -357,9 +402,15 @@ async fn a_confirmation_belongs_to_its_actor_and_login_session() {
         .await
         .assert_ok();
 
-    // Another actor in the same session (an impersonation that skips the revoke) is not confirmed.
+    // Another actor in the same session (an impersonation that skips the revoke) is not
+    // confirmed, and the way back to the first actor does not revive it.
     browser
         .send(json_call(app.post("/login?as=2")))
+        .await
+        .assert_ok();
+    assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
+    browser
+        .send(json_call(app.post("/login")))
         .await
         .assert_ok();
     assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
@@ -393,4 +444,14 @@ async fn guests_and_impersonated_sessions_are_refused_without_a_prompt() {
         .send(inertia_visit(app.get("/keys"), "").header("X-Test-Impersonating", "1"))
         .await
         .assert_status(403);
+    // The endpoint refuses an impersonated session too.
+    browser
+        .send(
+            json_call(app.post("/_xk/auth/confirm-password"))
+                .header("X-Test-Impersonating", "1")
+                .json(json!({"password": RIGHT})),
+        )
+        .await
+        .assert_status(403);
+    assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
 }

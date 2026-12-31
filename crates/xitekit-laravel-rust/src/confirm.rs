@@ -20,7 +20,6 @@ use laravel::hash::Password;
 use laravel::http::{
     IntoResponse, Json, Method, Middleware, Next, Redirect, Request, Response, StatusCode, header,
 };
-use laravel::rate_limit::{self, Limit};
 use laravel::session::Session;
 use serde::{Deserialize, Serialize};
 use xitekit_core::LocalHref;
@@ -47,14 +46,25 @@ const INTENDED_SESSION_KEY: &str = "_xk_password_intended";
 /// shorter one for secrets (D253 item 4).
 pub const DEFAULT_CONFIRM_WINDOW: Duration = Duration::from_secs(3 * 60 * 60);
 
+// The actor key of the confirmation is `serde_json` text of the user's id, as
+// `two_factor::actor_key` gives it, so every password prompt counts on one key.
+
+/// laravel-rust 0.7's session key of the signed-in user's id (one session guard, `web`;
+/// `laravel-rust-http-0.7.0/src/session/mod.rs`); `tests/confirm.rs` fails if it changes.
+const USER_ID_KEY: &str = "_auth.web.id";
+
+/// Failed passwords an actor may type a minute, over every password prompt (D253 item 5).
+pub const PASSWORDS_PER_MINUTE: i64 = 5;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct Confirmed {
-    actor: serde_json::Value,
+    actor: String,
+    login: String,
     at: i64,
 }
 
 /// Route middleware: lets a request through when the signed-in actor confirmed the password
-/// within the window (D253), and otherwise
+/// in this login session within the window (D253), and otherwise
 ///
 /// - answers a plain-JSON call ([`Client::Json`]) `423` with `X-Xitekit-Confirm: password`,
 ///   `Cache-Control: no-store` and `{"message": "Password confirmation required."}`, before the
@@ -62,48 +72,47 @@ struct Confirmed {
 ///   again;
 /// - answers an Inertia visit or a document request `303 See Other` to the confirmation
 ///   [`page`](Self::page) (an `auth.confirm` form, [`xitekit_core::auth::confirm_password`]),
-///   remembering where to go back: the visited URL of a `GET`, for a write the D40 `return`
-///   query parameter when it is a local href, else the [`home`](Self::home). Never `Referer`.
+///   remembering where to go back: the visited URL of a `GET` outside `/_xk/`; for a write the
+///   D40 `return` of its body when its path is the [`back_to`](Self::back_to) page (as
+///   [`xitekit_core::landing`]), else that page, else [`home`](Self::home). Never `Referer`.
 ///
-/// A request without a signed-in actor gets `401`; put it behind the application's
-/// authentication middleware. With [`impersonated`](Self::impersonated) an impersonated
-/// session gets `403` (D253 item 2): never confirmed, never redirected.
+/// An impersonated session gets `403` (D253 item 2: never confirmed, never redirected); the
+/// check is required, so an application that impersonates cannot forget it (pass `|_| false`
+/// when it never does). A request without a signed-in actor gets `401`: put the middleware
+/// behind the application's authentication middleware, which also loads a remember-me user.
 ///
 /// ```no_run
-/// # use laravel::prelude::*;
+/// # use laravel::routing::Router;
+/// # async fn store() -> &'static str { "" }
 /// use std::time::Duration;
 /// use xitekit_laravel_rust::confirm::RequirePassword;
 ///
-/// # fn routes(route: &mut Router, store: laravel::http::Handler) {
-/// route
-///     .post("/_xk/form/api-keys", store)
-///     .middleware(RequirePassword::within(Duration::from_secs(15 * 60)).page("/confirm-password"));
-/// # }
+/// fn routes(route: &mut Router) {
+///     route.post("/_xk/form/api-keys", store).middleware(
+///         RequirePassword::within(Duration::from_secs(15 * 60), |_| false)
+///             .page("/confirm-password")
+///             .back_to("/api-keys"),
+///     );
+/// }
 /// ```
 #[derive(Debug, Clone)]
 pub struct RequirePassword {
     within: Duration,
     page: LocalHref,
+    back_to: Option<LocalHref>,
     home: LocalHref,
-    guard: String,
-    impersonated: Option<fn(&Request) -> bool>,
-}
-
-impl Default for RequirePassword {
-    fn default() -> Self {
-        Self::within(DEFAULT_CONFIRM_WINDOW)
-    }
+    impersonated: fn(&Request) -> bool,
 }
 
 impl RequirePassword {
-    /// A confirmation counts for `within` after it was made; the page is `/confirm-password`,
-    /// home is `/`, the guard `web`.
+    /// A confirmation counts for `within` after it was made; `impersonated` tells an
+    /// impersonated session. The page is `/confirm-password` and home `/`.
     ///
     /// # Panics
     ///
     /// When `within` is under one second.
     #[must_use]
-    pub fn within(within: Duration) -> Self {
+    pub fn within(within: Duration, impersonated: fn(&Request) -> bool) -> Self {
         assert!(
             within >= Duration::from_secs(1),
             "RequirePassword: the window must be at least one second"
@@ -111,9 +120,9 @@ impl RequirePassword {
         Self {
             within,
             page: LocalHref::from("/confirm-password"),
+            back_to: None,
             home: LocalHref::from("/"),
-            guard: "web".to_owned(),
-            impersonated: None,
+            impersonated,
         }
     }
 
@@ -124,62 +133,74 @@ impl RequirePassword {
         self
     }
 
-    /// Where an Inertia write goes back to once confirmed when it sent no `return`.
+    /// The page the protected writes belong to (the form's or table's page): a write goes back
+    /// there once confirmed, with its D40 `return` when that names the same path.
+    #[must_use]
+    pub fn back_to(mut self, page: impl Into<LocalHref>) -> Self {
+        self.back_to = Some(page.into());
+        self
+    }
+
+    /// Where a visit goes back to when nothing better is known.
     #[must_use]
     pub fn home(mut self, home: impl Into<LocalHref>) -> Self {
         self.home = home.into();
         self
     }
 
-    /// The session guard whose user is the actor (default `web`).
-    #[must_use]
-    pub fn guard(mut self, guard: impl Into<String>) -> Self {
-        self.guard = guard.into();
-        self
-    }
-
-    /// Tells an impersonated session, which gets `403` (D253 item 2).
-    #[must_use]
-    pub fn impersonated(mut self, check: fn(&Request) -> bool) -> Self {
-        self.impersonated = Some(check);
-        self
-    }
-
-    fn confirmed(&self, session: &Session, actor: &serde_json::Value) -> bool {
+    fn confirmed(
+        &self,
+        request: &Request,
+        session: &Session,
+        actor: &str,
+    ) -> laravel::Result<bool> {
         let Some(confirmed) = session.get::<Confirmed>(CONFIRMED_SESSION_KEY) else {
-            return false;
+            return Ok(false);
         };
+        let login = crate::parent::login_secret(request, false)?;
+        if confirmed.actor != actor || login.as_deref() != Some(confirmed.login.as_str()) {
+            // Another actor or another login session: never revived by a way back.
+            session.forget(CONFIRMED_SESSION_KEY);
+            return Ok(false);
+        }
         let age = laravel::now().timestamp().as_second() - confirmed.at;
         let window = i64::try_from(self.within.as_secs()).unwrap_or(i64::MAX);
-        &confirmed.actor == actor && (0..window).contains(&age)
+        Ok((0..window).contains(&age))
     }
 
-    fn target(&self, request: &Request) -> LocalHref {
+    async fn target(&self, request: &mut Request) -> LocalHref {
         if *request.method() == Method::GET {
             let uri = request.uri();
             let path = uri
                 .path_and_query()
                 .map_or_else(|| uri.path().to_owned(), |path| path.as_str().to_owned());
-            if let Ok(href) = LocalHref::parse(path) {
-                return href;
-            }
+            return LocalHref::parse(path)
+                .ok()
+                .filter(|href| !href.as_str().starts_with("/_xk/") && href.as_str() != "/_xk")
+                .unwrap_or_else(|| self.home.clone());
         }
-        query_return(request).unwrap_or_else(|| self.home.clone())
+        let Some(page) = &self.back_to else {
+            return self.home.clone();
+        };
+        let body = match request.load_input().await {
+            Ok(()) => request
+                .content()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).ok()),
+            Err(_) => None,
+        };
+        let return_to = body
+            .as_ref()
+            .and_then(|body| body.get("return"))
+            .and_then(serde_json::Value::as_str);
+        xitekit_core::landing(page, return_to)
     }
 }
 
-/// The D40 `return` query parameter of `request`, when it is a local href.
-fn query_return(request: &Request) -> Option<LocalHref> {
-    let query = request.uri().query()?;
-    url::form_urlencoded::parse(query.as_bytes())
-        .find(|(key, _)| key == "return")
-        .and_then(|(_, value)| LocalHref::parse(value.into_owned()).ok())
-}
-
-fn actor_of(session: &Session, guard: &str) -> Option<serde_json::Value> {
+fn actor_of(session: &Session) -> Option<String> {
     session
-        .get::<serde_json::Value>(&format!("_auth.{guard}.id"))
+        .get::<serde_json::Value>(USER_ID_KEY)
         .filter(|actor| !actor.is_null())
+        .map(|actor| actor.to_string())
 }
 
 fn json_refusal(status: StatusCode, message: &str) -> Response {
@@ -202,105 +223,135 @@ pub fn confirm_required() -> Response {
 }
 
 impl Middleware for RequirePassword {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
         let session = request.session()?.clone();
         let client = Client::of(&request);
-        let Some(actor) = actor_of(&session, &self.guard) else {
-            return Ok(json_refusal(StatusCode::UNAUTHORIZED, "Unauthenticated."));
+        let Some(actor) = actor_of(&session) else {
+            return Err(laravel::abort_with(401, "Unauthenticated."));
         };
-        if self.impersonated.is_some_and(|check| check(&request)) {
-            return Ok(json_refusal(
-                StatusCode::FORBIDDEN,
-                xitekit_core::forbidden().message.as_str(),
-            ));
+        if (self.impersonated)(&request) {
+            return Err(crate::forbidden());
         }
-        if self.confirmed(&session, &actor) {
+        if self.confirmed(&request, &session, &actor)? {
             return Ok(next.run(request).await);
         }
         if client == Client::Json {
             return Ok(confirm_required());
         }
-        session.put(INTENDED_SESSION_KEY, self.target(&request).as_str());
+        let target = self.target(&mut request).await;
+        session.put(INTENDED_SESSION_KEY, target.as_str());
         Ok(Redirect::to(self.page.as_str())
             .status(StatusCode::SEE_OTHER)
             .into_response())
     }
 }
 
-/// The failed-password counter of `actor` (D253 item 5). Use the same key wherever the actor
-/// types the current password (`profile.password`, `current_password` re-authentication), so
-/// a stolen session gets one guessing budget.
-#[must_use]
-pub fn password_throttle_key(actor: &impl std::fmt::Display) -> String {
-    format!("xitekit-password:{actor}")
+fn throttle_keys(actor: &str) -> (String, String) {
+    let key = format!("xitekit-password:{actor}");
+    let until = format!("{key}:until");
+    (key, until)
 }
 
-/// The suggested limit of failed passwords: 5 a minute (D253 item 5).
-#[must_use]
-pub fn default_password_limit() -> Limit {
-    Limit::per_minute(5)
-}
-
-/// `POST /_xk/auth/confirm-password` (D253 item 3) for the signed-in actor of `auth`: checks
-/// `password` under the actor's failed-password counter (`limit`, see
-/// [`password_throttle_key`]), remembers the confirmation for this actor and login session, and
-/// answers
-///
-/// - a plain-JSON call `204` with `Cache-Control: no-store`;
-/// - an Inertia submit (put the route behind [`PageForm`](crate::PageForm) with
-///   `on_throttle("password")`) `303 See Other` to the page [`RequirePassword`] remembered, else
-///   `home`.
-///
-/// Answer an impersonated session `403` before calling it.
-///
-/// ```no_run
-/// use laravel::auth::Auth;
-/// use laravel::hash::Password;
-/// use laravel::prelude::*;
-/// use xitekit_laravel_rust::confirm;
-/// # #[derive(Debug, Clone)] struct User;
-/// # fn _f() {}
-/// # async fn handler<U: laravel::auth::Authenticatable>(request: Request, auth: Auth<U>, password: Password) -> laravel::Result<Response> {
-/// confirm::confirm_password(&request, &auth, &password, confirm::default_password_limit(), "/").await
-/// # }
-/// ```
+/// Reserve one password check for `actor` (D253 item 5) before checking it, so parallel
+/// requests get at most [`PASSWORDS_PER_MINUTE`] checks a minute. `actor` is
+/// [`actor_key`](crate::two_factor::actor_key) of the user. Every password prompt of the actor
+/// shares this counter: the confirmation endpoint, the `current_password` of the two-factor,
+/// social and MCP settings, and the application's own `profile.password` should call it too.
+/// `Err(seconds)` when over the limit; call [`password_attempt_passed`] after a right password.
 ///
 /// # Errors
 ///
-/// `422` with `auth.confirm.failed` under `password` for a wrong password (and for an actor
-/// without one); `TooManyAttempts` over the limit (`429`, or the `303` of
-/// [`PageForm`](crate::PageForm)); `401` without a signed-in actor.
+/// Cache failures.
+pub async fn reserve_password_attempt(actor: &str) -> laravel::Result<Result<(), u64>> {
+    use laravel::prelude::*;
+    let (key, until_key) = throttle_keys(actor);
+    let count = laravel::cache::increment_or_add(&key, 1, 60.seconds()).await?;
+    let now = laravel::now().timestamp().as_second();
+    laravel::cache::add(&until_key, now + 60, 60.seconds()).await?;
+    if count > PASSWORDS_PER_MINUTE {
+        let until = laravel::cache::get::<i64>(&until_key)
+            .await?
+            .unwrap_or(now + 60);
+        return Ok(Err(u64::try_from((until - now).max(1)).unwrap_or(1)));
+    }
+    Ok(Ok(()))
+}
+
+/// Clear the actor's failed-password counter after a right password.
+///
+/// # Errors
+///
+/// Cache failures.
+pub async fn password_attempt_passed(actor: &str) -> laravel::Result<()> {
+    let (key, until_key) = throttle_keys(actor);
+    laravel::cache::forget(&key).await?;
+    laravel::cache::forget(&until_key).await?;
+    Ok(())
+}
+
+/// `POST /_xk/auth/confirm-password` (D253 item 3) for the signed-in actor of `auth`: checks
+/// `password` under the actor's shared failed-password counter ([`reserve_password_attempt`]),
+/// remembers the confirmation for this actor and login session, and answers
+///
+/// - a plain-JSON call `204` with `Cache-Control: no-store`;
+/// - an Inertia submit `303 See Other` to the page [`RequirePassword`] remembered, else
+///   `home`. Put the route behind [`PageForm`](crate::PageForm) for the `auth.confirm` page,
+///   so a refused submit goes back there with its message under `password`.
+///
+/// `impersonated` is the application's check: such a session gets `403`.
+///
+/// # Errors
+///
+/// `422` with `auth.confirm.failed` under `password` for a wrong or empty password and for an
+/// actor without one; over the limit `429` with `Retry-After` for a JSON client and, for an
+/// Inertia submit, the throttle message under `password`; `401` without a signed-in actor;
+/// `403` when impersonated; provider and cache failures.
 pub async fn confirm_password<U: Authenticatable>(
     request: &Request,
     auth: &Auth<U>,
     password: &Password,
-    limit: Limit,
+    impersonated: bool,
     home: impl Into<LocalHref>,
 ) -> laravel::Result<Response> {
-    let Some(id) = auth.id().await? else {
-        return Ok(json_refusal(StatusCode::UNAUTHORIZED, "Unauthenticated."));
+    let Some(user) = auth.user().await? else {
+        return Err(laravel::abort_with(401, "Unauthenticated."));
     };
-    let actor =
-        serde_json::to_value(&id).map_err(|error| laravel::Error::msg(error.to_string()))?;
-    let key = password_throttle_key(&actor);
-    rate_limit::check(&key, limit).await??;
-    if auth.confirm_password(password).await.is_err() {
-        rate_limit::hit(&key, limit).await?;
+    if impersonated {
+        return Err(crate::forbidden());
+    }
+    let client = Client::of(request);
+    let actor = crate::two_factor::actor_key(&user)?;
+    if let Err(seconds) = reserve_password_attempt(&actor).await? {
+        if client == Client::Json {
+            return Ok(crate::too_many_attempts(seconds));
+        }
+        return Err(crate::invalid(&xitekit_core::validation_error(
+            "password".to_owned(),
+            crate::throttle_message(seconds),
+        )));
+    }
+    let empty = password.as_str().is_empty();
+    if empty || !auth.check_password(password).await? {
         return Err(crate::invalid(&xitekit_core::validation_error(
             "password".to_owned(),
             crate::tr(CONFIRM_FAILED_MESSAGE),
         )));
     }
-    rate_limit::clear(&key).await?;
+    password_attempt_passed(&actor).await?;
+    let login = crate::parent::login_secret(request, true)?.unwrap_or_default();
     let session = request.session()?;
     session.put(
         CONFIRMED_SESSION_KEY,
         Confirmed {
             actor,
+            login,
             at: laravel::now().timestamp().as_second(),
         },
     );
-    if Client::of(request) == Client::Json {
+    let target = session
+        .pull::<String>(INTENDED_SESSION_KEY)
+        .and_then(|href| LocalHref::parse(href).ok());
+    if client == Client::Json {
         let mut response = StatusCode::NO_CONTENT.into_response();
         response.headers_mut().insert(
             header::CACHE_CONTROL,
@@ -308,10 +359,7 @@ pub async fn confirm_password<U: Authenticatable>(
         );
         return Ok(response);
     }
-    let target = session
-        .pull::<String>(INTENDED_SESSION_KEY)
-        .and_then(|href| LocalHref::parse(href).ok())
-        .unwrap_or_else(|| home.into());
+    let target = target.unwrap_or_else(|| home.into());
     Ok(Redirect::to(target.as_str())
         .status(StatusCode::SEE_OTHER)
         .into_response())

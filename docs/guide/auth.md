@@ -111,33 +111,38 @@ in front of routes that issue secrets or raise privileges, behind the authentica
 middleware. A plain-JSON call gets `423` with `X-Xitekit-Confirm: password` before the route
 runs, and the renderer asks for the password in its own dialog and sends the call again once.
 An Inertia visit or a document gets `303` to the confirmation page and comes back to the
-visited URL (a `GET`), the D40 `return` (a write) or `home`, never `Referer`.
+visited URL (a `GET` outside `/_xk/`), for a write to the `back_to` page (with the D40
+`return` of its body when that names the same path), else `home`; never `Referer`.
 
 ```rust,ignore
 use std::time::Duration;
 use xitekit_laravel_rust::confirm::{self, RequirePassword};
 
-let guard = RequirePassword::within(Duration::from_secs(15 * 60))
+// `is_impersonating` is required: an impersonated session gets 403, never a prompt.
+let guard = RequirePassword::within(Duration::from_secs(15 * 60), is_impersonating)
     .page("/confirm-password")         // renders xitekit_core::auth::confirm_password()
-    .home("/admin")
-    .guard("admin")                    // the session guard whose user is the actor
-    .impersonated(is_impersonating);   // 403, never a prompt
+    .back_to("/api-keys")              // the page of the protected form
+    .home("/admin");
 route.post("/_xk/form/api-keys", store).middleware(guard);
 
-// POST /_xk/auth/confirm-password, behind PageForm::at("/confirm-password").on_throttle("password")
-confirm::confirm_password(&request, &auth, &password, confirm::default_password_limit(), "/admin").await
+// POST /_xk/auth/confirm-password, behind PageForm for the /confirm-password page
+confirm::confirm_password(&request, &auth, &password, is_impersonating(&request), "/admin").await
 ```
 
-`confirm_password` counts failed passwords per actor under `confirm::password_throttle_key`
-(5 a minute by default); use the same key where the actor types the current password
-(`profile.password`, `current_password` re-authentication), so a stolen session gets one
-guessing budget. A JSON client gets `204`; an Inertia submit `303` back to where
-`RequirePassword` was. A wrong password is `422` with `This password is incorrect.` under
-`password`. The confirmation belongs to the actor and the login session:
-`revoke_locked_states` (and so `signed_in` and `password_changed`) forgets it. Send
+Every password prompt of an actor shares one failed-password counter
+(`confirm::PASSWORDS_PER_MINUTE`, 5 a minute), reserved before the check: the endpoint and the
+`current_password` of the two-factor settings already use it; call
+`confirm::reserve_password_attempt(&actor)` and `confirm::password_attempt_passed(&actor)`
+(with `two_factor::actor_key(&user)`) where your application checks the current password, such
+as `profile.password`, so a stolen session gets one guessing budget. A JSON client gets `204`;
+an Inertia submit `303` back to where `RequirePassword` was. A wrong or empty password, and an
+actor without one, is `422` with `This password is incorrect.` under `password`; over the limit
+a JSON client gets `429` with `Retry-After` and an Inertia submit the throttle message under
+`password`. The confirmation belongs to the actor and the login session (its rotating login
+secret): `revoke_locked_states` (and so `signed_in` and `password_changed`) forgets it, and
+another actor in the same session is never confirmed. Send
 `SharedProps::password_confirmation()` on `app` pages of an actor who has a password, never in
-an impersonated session, and only to renderers on a spec release with D253. Answer an
-impersonated session `403` on the endpoint yourself.
+an impersonated session, and only to renderers on a spec release with D253.
 
 ## Two-factor authentication (D76)
 

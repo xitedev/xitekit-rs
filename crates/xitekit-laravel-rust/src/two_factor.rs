@@ -115,7 +115,8 @@ impl TwoFactorLimits {
 
 /// Recovery codes in a fresh set (D76: 8 to 16, 10 recommended).
 pub const RECOVERY_CODES: usize = 10;
-/// Wrong current passwords per actor per minute on the settings actions (D50).
+/// Wrong current passwords per actor per minute on the settings actions (D50); the settings
+/// count on the shared counter of [`crate::confirm::PASSWORDS_PER_MINUTE`] (D253 item 5).
 pub const REAUTH_PER_MINUTE: u32 = 5;
 
 /// The one message of every wrong, reused or malformed code (D76 item 2).
@@ -1700,8 +1701,8 @@ where
         }
     }
 
-    /// The `current_password` of a settings action, throttled per actor
-    /// (`REAUTH_PER_MINUTE`): `422` under `current_password` when wrong.
+    /// The `current_password` of a settings action, throttled per actor on the shared
+    /// failed-password counter (D253 item 5): `422` under `current_password` when wrong.
     pub(crate) async fn check_current_password(
         &self,
         auth: &Auth<U>,
@@ -1709,17 +1710,9 @@ where
         values: &Map<String, Value>,
     ) -> laravel::Result<Result<(), Response>> {
         let actor = actor_key(user)?;
-        // Reserved before the check, so parallel requests get at most
-        // `REAUTH_PER_MINUTE` password checks a minute.
-        let key = format!("xk2fa:reauth:{actor}");
-        let until_key = format!("{key}:until");
-        let count = cache::increment_or_add(&key, 1, 60.seconds()).await?;
-        cache::add(&until_key, now_seconds() + 60, 60.seconds()).await?;
-        if count > i64::from(REAUTH_PER_MINUTE) {
-            let until = cache::get::<i64>(&until_key)
-                .await?
-                .unwrap_or_else(|| now_seconds() + 60);
-            let seconds = u64::try_from((until - now_seconds()).max(1)).unwrap_or(1);
+        // D253 item 5: one failed-password counter per actor over every password prompt,
+        // reserved before the check.
+        if let Err(seconds) = crate::confirm::reserve_password_attempt(&actor).await? {
             return Ok(Err(crate::too_many_attempts(seconds)));
         }
         let password = values
@@ -1733,8 +1726,7 @@ where
             ))
             .into_response()));
         }
-        cache::forget(&key).await?;
-        cache::forget(&until_key).await?;
+        crate::confirm::password_attempt_passed(&actor).await?;
         Ok(Ok(()))
     }
 
