@@ -224,3 +224,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D250 | Change log: own events, named logs and an entry reach (XIT-582) | `schema/change-log.schema.json` | `fixtures/access/change-log` | 2 |
 | D251 | Every command has an icon (XIT-589) | `schema/command.schema.json` | – | – |
 | D252 | A formatting locale and numeric dates (XIT-592) | `schema/dashboard.schema.json`, `schema/shared-props.schema.json` | – | – |
+| D253 | Password confirmation before a protected call (XIT-596) | `schema/form.schema.json`, `schema/shared-props.schema.json` | – | 4 |

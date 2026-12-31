@@ -78,6 +78,10 @@ pub const AUTH_CONSENT: &str = "/_xk/auth/consent";
 /// `{endpoint}/tokens/{id}/level|revoke` and `{endpoint}/connections/{id}/level|revoke`.
 pub const PROFILE_MCP: &str = "/_xk/profile/mcp";
 
+/// Password confirmation endpoint (D253): `POST` with `{password}`; the `auth.confirm` page
+/// posts here too.
+pub const CONFIRM_PASSWORD: &str = "/_xk/auth/confirm-password";
+
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
 
@@ -546,6 +550,21 @@ pub fn profile_password() -> Form {
     .field(password_input("current_password", "current-password").current_password())
     .field(password_input("password", "new-password").confirmation())
     .value("password_confirmation", "")
+}
+
+/// `auth.confirm`: the page that asks a signed-in actor for the current password before a
+/// protected call (D253 item 6), one required `password` input with `autocomplete:
+/// current-password`, posting to [`CONFIRM_PASSWORD`]. Title and submit label come from the
+/// renderer's dictionaries (`auth.confirm.*`) unless set. Matches `fixtures/auth/valid/confirm.json`.
+///
+/// ```
+/// let form = xitekit_core::auth::confirm_password();
+/// assert_eq!(form.endpoint, xitekit_core::auth::CONFIRM_PASSWORD);
+/// ```
+#[must_use]
+pub fn confirm_password() -> Form {
+    Form::preset(FormPreset::Confirm, "auth.confirm", CONFIRM_PASSWORD)
+        .field(password_input("password", "current-password").required())
 }
 
 // The profile-password fixture leaves `trim` out, so this input does too.

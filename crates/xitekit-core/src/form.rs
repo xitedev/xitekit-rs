@@ -81,6 +81,10 @@ wire_enum! {
         /// The actor's MCP tokens and connected agents (D242, [`crate::auth::profile_mcp`]).
         /// Send it only to renderers on a spec release with D242.
         ProfileMcp = "profile.mcp",
+        /// The password confirmation page before a protected call (D253,
+        /// [`crate::auth::confirm_password`]). Send it only to renderers on a spec release with
+        /// D253; an older one gets the same form without a preset.
+        Confirm = "auth.confirm",
     }
 }
 
@@ -1224,6 +1228,9 @@ impl Form {
                  (D109)"
             ));
         }
+        if preset == FormPreset::Confirm {
+            return self.confirm_problem();
+        }
         let code_page = preset == FormPreset::Otp || (preset == FormPreset::Reset && one_time);
         if code_page {
             if !named("code").any(|field| {
@@ -1239,6 +1246,68 @@ impl Form {
                     "the `{preset}` code page carries the account identifier (D109)"
                 ));
             }
+        }
+        None
+    }
+
+    /// D253: `auth.confirm` posts to [`crate::auth::CONFIRM_PASSWORD`] and has exactly one
+    /// password input, `password`, required, with `autocomplete: current-password`, no
+    /// confirmation, not readonly or hidden; and no identifier or one-time code at any depth.
+    fn confirm_problem(&self) -> Option<String> {
+        fn every(fields: &[crate::Field]) -> Vec<&crate::Field> {
+            fields
+                .iter()
+                .flat_map(|field| {
+                    std::iter::once(field).chain(every(field.fields.as_deref().unwrap_or_default()))
+                })
+                .collect()
+        }
+        let fields: Vec<&crate::Field> = every(&self.fields)
+            .into_iter()
+            .filter(|field| field.is_visible())
+            .collect();
+        let passwords: Vec<&&crate::Field> = fields
+            .iter()
+            .filter(|field| {
+                field.field_type == crate::field::FieldType::Text
+                    && field.input_type == Some(crate::InputType::Password)
+            })
+            .collect();
+        let shown = |field: &crate::Field| {
+            field.name == "password"
+                && field.autocomplete.as_deref() == Some("current-password")
+                && field.confirmation != Some(true)
+                && field.required == Some(true)
+                && field.readonly != Some(true)
+                && field.visible != Some(false)
+        };
+        if passwords.len() != 1 || !shown(passwords[0]) {
+            return Some(
+                "`auth.confirm` has exactly one password input, named password, required, with \
+                 autocomplete current-password, no confirmation, not readonly or hidden (D253)"
+                    .into(),
+            );
+        }
+        let identifier = fields.iter().any(|field| {
+            field.field_type == crate::field::FieldType::Phone
+                || (field.field_type == crate::field::FieldType::Text
+                    && field.input_type == Some(crate::InputType::Email))
+                || matches!(
+                    field.autocomplete.as_deref(),
+                    Some("username" | "email" | "tel" | "one-time-code")
+                )
+                || field.name == "email"
+                || field.name == "phone"
+        });
+        if identifier {
+            return Some(
+                "`auth.confirm` carries no account identifier and no one-time code; the actor \
+                 is signed in (D253)"
+                    .into(),
+            );
+        }
+        if self.endpoint != crate::auth::CONFIRM_PASSWORD {
+            return Some("`auth.confirm` posts to /_xk/auth/confirm-password (D253)".into());
         }
         None
     }

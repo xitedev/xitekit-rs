@@ -160,6 +160,10 @@ name = "idle"
 required-features = ["testing"]
 
 [[test]]
+name = "confirm"
+required-features = ["testing"]
+
+[[test]]
 name = "palette"
 required-features = ["testing"]
 

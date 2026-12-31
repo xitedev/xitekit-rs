@@ -300,6 +300,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 - **Меню:** `shared.xk.menu`. Сервер віддає дерево вже з виконаними `canSee` і `canSeeWhen`, з бейджами.
 - **Command palette:** `GET /_xk/palette?q=&module=&cursor=` → `{modules:[{id,title,icon?,items:[{id,title,subtitle,icon,action:{url|event}}],cursor?}]}`; вмикається `xk.palette.search` (D79).
 - **Idle session:** `GET /_xk/session` → `{remaining}` (не продовжує сесію), `POST /_xk/session` → `{remaining}` (продовжує, лише за кліком); вмикається `xk.session` (D244).
+- **Password confirmation:** будь-який plain-JSON виклик може відповісти `423` з `X-Xitekit-Confirm: password` до виконання дії (Inertia-візит — `303` на сторінку підтвердження); `POST /_xk/auth/confirm-password` `{password}` → `204` · `422` під `password` · `429` · `401` · `419`, після `204` рендерер повторює виклик один раз; сторінка підтвердження — пресет `auth.confirm`; діалог вмикає `xk.passwordConfirmation` (D253).
 - **i18n:** `shared.xk.i18n` — словники `xitekit::table.*`, `xitekit::form.*` для поточної локалі. Locale switch = `POST /_xk/locale` + full reload.
 
 ## 6a. Доступ і чутливість у контракті (сервер вирішує, клієнт лише показує)

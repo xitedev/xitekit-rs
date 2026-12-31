@@ -339,7 +339,7 @@ Inertia visits are the primary protocol of preset endpoints (D22). A JSON client
 
 | Submitted by | Answer | The message |
 | --- | --- | --- |
-| an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets (`phone` on a phone form and `code` on a code page, D109), a field path the server chooses on other forms (on `profile.*` it SHOULD be the field being submitted, `current_password` for `profile.password`, D50) |
+| an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets (`phone` on a phone form and `code` on a code page, D109; `password` on `auth.confirm`, D253), a field path the server chooses on other forms (on `profile.*` it SHOULD be the field being submitted, `current_password` for `profile.password`, D50) |
 | a JSON client (`X-Xitekit: 1`) | `429 Too Many Requests`, `Retry-After` in whole seconds (rounded up, at least 1) | the body `{message}` (`common.schema.json#/$defs/errorBody`) |
 
 No password comes back in either answer (D20). `page/valid/auth-login-throttled.json` is the visit after the 303 (it keeps the email in `values`, which is a SHOULD, D50); `common/defs/errorBody/valid/too-many-attempts.json` a 429 body. The access case `access/rate-limited-submit` runs both answers, `Retry-After` included (D47).
@@ -361,6 +361,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `auth.verify` | `auth.verify.title` | `auth.verify.submit` | `post` |
 | `auth.otp` | `auth.otp.title` | `auth.otp.submit` | `post` |
 | `auth.twofactor` | `auth.twofactor.title` | `auth.twofactor.submit` | `post` |
+| `auth.confirm` | `auth.confirm.title` (and `auth.confirm.body` under it) | `auth.confirm.submit` | `post` |
 | `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
 | `profile.twofactor` | `auth.profile.twofactor` | none: one button per `twoFactor.actions` entry (`auth.profile.twofactor.enable`, `.disable`, `.regenerate`), plain-JSON calls (D76) | `post` |

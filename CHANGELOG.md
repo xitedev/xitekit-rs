@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Added (XIT-597, spec D253): password confirmation before a protected call. `xitekit_laravel_rust::confirm::RequirePassword` answers a plain-JSON call `423` with `X-Xitekit-Confirm: password` (before the route runs, whatever `Accept`) and an Inertia visit `303` to the confirmation page, remembering the visited `GET`, the D40 `return` on its `back_to` page or `home` (never `Referer`); an impersonated session gets `403` (the check is a required argument). `confirm::confirm_password` serves `POST /_xk/auth/confirm-password` (`204` / `303`, `422` under `password`, `429` or the throttle message). One failed-password counter per actor (`confirm::reserve_password_attempt` / `password_attempt_passed`, 5 a minute, reserved before the check) is shared with the two-factor settings' `current_password`. The confirmation is bound to the actor and the login secret and ends with `revoke_locked_states`. Core: `auth::confirm_password()` (`auth.confirm`, `FormPreset::Confirm`, refused when it asks for more than the current password or posts elsewhere), `auth::CONFIRM_PASSWORD`, `SharedProps::password_confirmation()` (signed-in `app` pages only; `false` is refused when read). Repin xitekit-spec main `213aeb0` (after tag `v1.11.0`); `xitekit_core::SPEC_VERSION` is `1.11.0`.
+
+### Behaviour to adopt
+
+- Use `confirm::RequirePassword` instead of laravel-rust's `RequirePassword` on xitekit routes, serve the endpoint with `confirm_password`, render `auth::confirm_password()` at the page, and send `password_confirmation()` only to renderers on a spec release with D253.
+- Count failed current passwords of your own prompts (such as `profile.password`) on the shared counter: `confirm::reserve_password_attempt(&two_factor::actor_key(&user)?)` before the check and `password_attempt_passed` after a right one. The two-factor settings' `current_password` counter moved there: its old `xk2fa:reauth:*` cache keys are no longer read.
+
 ## [1.9.0] - 2026-12-27
 
 On laravel-rust 0.7 (XIT-595; 0.6 was skipped), a minor by the version policy: the minor follows laravel-rust's (`docs/compatibility.md`). Also ships the changes below on xitekit-spec main `52af8cf` (D251 command icons, a breaking requirement, and D252 date formatting locale; version text 1.10.0). Read XIT-590 before upgrading: a command without an icon now fails the page.
