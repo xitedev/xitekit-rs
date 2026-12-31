@@ -104,6 +104,41 @@ case's per-number limits, per-session and per-client caps lifted), the sender fa
 purpose of each code, no notices) for `effects.sms`. The demo runs it with phone accounts in
 place of the email forms (`DemoOptions::phone_only`).
 
+## Password confirmation (D253)
+
+Put `xitekit_laravel_rust::confirm::RequirePassword` (not laravel-rust's own `RequirePassword`)
+in front of routes that issue secrets or raise privileges, behind the authentication
+middleware. A plain-JSON call gets `423` with `X-Xitekit-Confirm: password` before the route
+runs, and the renderer asks for the password in its own dialog and sends the call again once.
+An Inertia visit or a document gets `303` to the confirmation page and comes back to the
+visited URL (a `GET`), the D40 `return` (a write) or `home`, never `Referer`.
+
+```rust,ignore
+use std::time::Duration;
+use xitekit_laravel_rust::confirm::{self, RequirePassword};
+
+let guard = RequirePassword::within(Duration::from_secs(15 * 60))
+    .page("/confirm-password")         // renders xitekit_core::auth::confirm_password()
+    .home("/admin")
+    .guard("admin")                    // the session guard whose user is the actor
+    .impersonated(is_impersonating);   // 403, never a prompt
+route.post("/_xk/form/api-keys", store).middleware(guard);
+
+// POST /_xk/auth/confirm-password, behind PageForm::at("/confirm-password").on_throttle("password")
+confirm::confirm_password(&request, &auth, &password, confirm::default_password_limit(), "/admin").await
+```
+
+`confirm_password` counts failed passwords per actor under `confirm::password_throttle_key`
+(5 a minute by default); use the same key where the actor types the current password
+(`profile.password`, `current_password` re-authentication), so a stolen session gets one
+guessing budget. A JSON client gets `204`; an Inertia submit `303` back to where
+`RequirePassword` was. A wrong password is `422` with `This password is incorrect.` under
+`password`. The confirmation belongs to the actor and the login session:
+`revoke_locked_states` (and so `signed_in` and `password_changed`) forgets it. Send
+`SharedProps::password_confirmation()` on `app` pages of an actor who has a password, never in
+an impersonated session, and only to renderers on a spec release with D253. Answer an
+impersonated session `403` on the endpoint yourself.
+
 ## Two-factor authentication (D76)
 
 The library holds the flows; the application keeps the data and the policy. It implements

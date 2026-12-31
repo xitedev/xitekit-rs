@@ -208,6 +208,12 @@ pub struct SharedProps {
     /// renderer warns. Sent only with a signed-in `user` on `app` layout pages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<SessionSettings>,
+    /// Password confirmation (D253): `true` turns on the renderer's dialog for a `423` with
+    /// `X-Xitekit-Confirm: password`. Sent only with a signed-in `user` on `app` layout pages;
+    /// never in an impersonated session or to an actor without a password. `false` is not on
+    /// the wire (refused when read).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_confirmation: Option<bool>,
 }
 
 /// `xk.session` (`shared-props.schema.json#/$defs/sessionSettings`, D244): the idle lifetime
@@ -573,6 +579,7 @@ impl SharedProps {
             datetime: None,
             head: None,
             session: None,
+            password_confirmation: None,
         }
     }
 
@@ -646,6 +653,14 @@ impl SharedProps {
         self
     }
 
+    /// Turn on the password confirmation dialog (D253); kept only for a signed-in actor on an
+    /// `app` page. Leave it off in an impersonated session and for an actor without a password.
+    #[must_use]
+    pub fn password_confirmation(mut self) -> Self {
+        self.password_confirmation = Some(true);
+        self
+    }
+
     /// The document head (D125): set the application name, title template and theme colour
     /// here once per app, and the title and description per page with
     /// [`Page::head`](crate::Page::head).
@@ -659,6 +674,9 @@ impl SharedProps {
     /// `guest` layout (D125 item 3). A layout-less page is not indexed either.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
+        if self.password_confirmation == Some(false) {
+            return Some("xk.passwordConfirmation is `true` or absent (D253)".to_owned());
+        }
         let indexed = self
             .head
             .as_ref()
@@ -838,6 +856,8 @@ struct SharedPropsWire<'a> {
     head: Option<&'a Head>,
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<&'a SessionSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    password_confirmation: Option<bool>,
 }
 
 impl Serialize for SharedProps {
@@ -883,6 +903,7 @@ impl Serialize for SharedProps {
             datetime: self.datetime.as_ref(),
             head: self.head.as_ref(),
             session: self.session.as_ref().filter(|_| signed_in_app),
+            password_confirmation: self.password_confirmation.filter(|_| signed_in_app),
         }
         .serialize(serializer)
     }

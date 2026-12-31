@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/confirm-password",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "inputType": "password",
+      "name": "password",
+      "type": "text"
+    }
+  ],
+  "id": "auth.confirm",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.confirm",
+  "values": {
+    "password": ""
+  }
+}

@@ -92,6 +92,7 @@ mod answer;
 mod button;
 #[cfg(feature = "change-log")]
 pub mod change_log;
+pub mod confirm;
 mod cursor;
 #[cfg(feature = "dev-mcp")]
 pub mod dev_mcp;

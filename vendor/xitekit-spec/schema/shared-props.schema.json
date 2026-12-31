@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.10.0/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.11.0/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",
@@ -80,6 +80,10 @@
     },
     "session": {
       "$ref": "#/$defs/sessionSettings"
+    },
+    "passwordConfirmation": {
+      "description": "D253: sent as `true` on `app` layout pages of a signed-in actor who can confirm the password (`POST /_xk/auth/confirm-password`), never in an impersonated session. When a call the user started answers `423` with `X-Xitekit-Confirm: password`, the renderer asks for the password in its own dialog, confirms it and sends the call again once; a `423` without that header, or any `423` without this key, is an ordinary refusal.",
+      "const": true
     }
   },
   "additionalProperties": false,

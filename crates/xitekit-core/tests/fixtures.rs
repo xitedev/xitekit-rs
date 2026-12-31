@@ -268,6 +268,19 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "command/invalid/row-modal-keyless.json",
     "form/invalid/child-create-ref-keyless.json",
     "form/invalid/child-edit-ref-keyless.json",
+    // D253: the `auth.confirm` rules (`authIdentifierProblems`) and the D20 password value are
+    // `check:schema` rules; `Form` rejects them.
+    "auth/invalid/confirm-current-password-name.json",
+    "auth/invalid/confirm-hidden.json",
+    "auth/invalid/confirm-new-password.json",
+    "auth/invalid/confirm-not-required.json",
+    "auth/invalid/confirm-other-endpoint.json",
+    "auth/invalid/confirm-password-value.json",
+    "auth/invalid/confirm-two-passwords.json",
+    "auth/invalid/confirm-with-code.json",
+    "auth/invalid/confirm-with-confirmation.json",
+    "auth/invalid/confirm-with-email-other-name.json",
+    "auth/invalid/confirm-with-email.json",
     // D109: the identifier rules (`authIdentifierProblems`) and never-echoed one-time-code
     // inputs are `check:schema` rules; `Form` rejects them.
     "auth/invalid/login-email-and-phone.json",
