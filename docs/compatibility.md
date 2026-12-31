@@ -3,7 +3,7 @@
 Which versions of xitekit-spec, laravel-rust and Rust each release of these crates works with. The renderer's own table: xitekit-vue `docs/compatibility.md`.
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.10.0`, pinned in
-  [`spec.lock`](../spec.lock) to commit `4ed4521` (spec main after tag `v1.11.0`, decisions D35–D253).
+  [`spec.lock`](../spec.lock) to commit `213aeb0` (spec main after tag `v1.11.0`, decisions D35–D253).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.7.
 
