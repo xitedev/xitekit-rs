@@ -369,6 +369,46 @@ async fn failed_passwords_share_one_limit_per_actor() {
 }
 
 #[laravel::test]
+async fn an_empty_or_missing_password_gets_the_same_422() {
+    let app = app();
+    let mut browser = signed_in(&app).await;
+    for body in [json!({}), json!({"password": ""})] {
+        let refused = browser
+            .send(json_call(app.post("/_xk/auth/confirm-password")).json(body))
+            .await;
+        refused.assert_status(422);
+        assert_eq!(
+            refused.json()["errors"]["password"],
+            json!(["This password is incorrect."])
+        );
+    }
+    assert_locked(browser.send(json_call(app.post("/_xk/keys"))).await);
+}
+
+#[laravel::test]
+async fn a_remembered_target_is_used_once() {
+    let app = app();
+    let mut browser = signed_in(&app).await;
+    browser
+        .send(inertia_visit(app.get("/keys"), ""))
+        .await
+        .assert_status(303);
+    // A JSON confirmation takes the remembered target too.
+    confirm_with(&app, &mut browser, RIGHT)
+        .await
+        .assert_status(204);
+    app.travel(WINDOW + Duration::from_secs(1));
+    browser
+        .send(
+            inertia_visit(app.post("/_xk/auth/confirm-password"), "")
+                .json(json!({"password": RIGHT})),
+        )
+        .await
+        .assert_status(303)
+        .assert_header("location", "/home");
+}
+
+#[laravel::test]
 async fn a_wrong_password_on_an_inertia_submit_confirms_nothing() {
     let app = app();
     let mut browser = signed_in(&app).await;

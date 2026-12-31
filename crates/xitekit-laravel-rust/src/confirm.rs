@@ -57,6 +57,12 @@ const USER_ID_KEY: &str = "_auth.web.id";
 pub const PASSWORDS_PER_MINUTE: i64 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+struct Intended {
+    actor: String,
+    href: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct Confirmed {
     actor: String,
     login: String,
@@ -80,6 +86,12 @@ struct Confirmed {
 /// check is required, so an application that impersonates cannot forget it (pass `|_| false`
 /// when it never does). A request without a signed-in actor gets `401`: put the middleware
 /// behind the application's authentication middleware, which also loads a remember-me user.
+///
+/// The confirmation ends when [`revoke_locked_states`](crate::revoke_locked_states) runs (every
+/// sign-in through [`signed_in`](crate::signed_in), sign-out and password change): a sign-in path
+/// that skips it keeps the confirmation of the same actor in the same session. A `multipart`
+/// write goes back to its `back_to` page without its `return` (laravel-rust 0.7 does not expose
+/// a multipart field to middleware).
 ///
 /// ```no_run
 /// # use laravel::routing::Router;
@@ -169,14 +181,15 @@ impl RequirePassword {
     }
 
     async fn target(&self, request: &mut Request) -> LocalHref {
-        if *request.method() == Method::GET {
+        if matches!(*request.method(), Method::GET | Method::HEAD) {
+            let protocol = request.path() == "/_xk" || request.path().starts_with("/_xk/");
             let uri = request.uri();
             let path = uri
                 .path_and_query()
                 .map_or_else(|| uri.path().to_owned(), |path| path.as_str().to_owned());
             return LocalHref::parse(path)
                 .ok()
-                .filter(|href| !href.as_str().starts_with("/_xk/") && href.as_str() != "/_xk")
+                .filter(|_| !protocol)
                 .unwrap_or_else(|| self.home.clone());
         }
         let Some(page) = &self.back_to else {
@@ -239,7 +252,13 @@ impl Middleware for RequirePassword {
             return Ok(confirm_required());
         }
         let target = self.target(&mut request).await;
-        session.put(INTENDED_SESSION_KEY, target.as_str());
+        session.put(
+            INTENDED_SESSION_KEY,
+            Intended {
+                actor,
+                href: target.as_str().to_owned(),
+            },
+        );
         Ok(Redirect::to(self.page.as_str())
             .status(StatusCode::SEE_OTHER)
             .into_response())
@@ -343,14 +362,15 @@ pub async fn confirm_password<U: Authenticatable>(
     session.put(
         CONFIRMED_SESSION_KEY,
         Confirmed {
-            actor,
+            actor: actor.clone(),
             login,
             at: laravel::now().timestamp().as_second(),
         },
     );
     let target = session
-        .pull::<String>(INTENDED_SESSION_KEY)
-        .and_then(|href| LocalHref::parse(href).ok());
+        .pull::<Intended>(INTENDED_SESSION_KEY)
+        .filter(|intended| intended.actor == actor)
+        .and_then(|intended| LocalHref::parse(intended.href).ok());
     if client == Client::Json {
         let mut response = StatusCode::NO_CONTENT.into_response();
         response.headers_mut().insert(

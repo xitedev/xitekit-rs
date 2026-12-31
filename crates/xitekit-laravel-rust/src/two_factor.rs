@@ -117,6 +117,7 @@ impl TwoFactorLimits {
 pub const RECOVERY_CODES: usize = 10;
 /// Wrong current passwords per actor per minute on the settings actions (D50); the settings
 /// count on the shared counter of [`crate::confirm::PASSWORDS_PER_MINUTE`] (D253 item 5).
+#[deprecated(note = "the settings count on `confirm::PASSWORDS_PER_MINUTE` (D253 item 5)")]
 pub const REAUTH_PER_MINUTE: u32 = 5;
 
 /// The one message of every wrong, reused or malformed code (D76 item 2).
