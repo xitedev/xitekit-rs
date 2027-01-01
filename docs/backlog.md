@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.12.0` at `530ae86` (`spec.lock`, D35–D253) |
+| Pinned spec | `1.12.0` at `35fcef4` (`spec.lock`, D35–D254) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.7 |
 
 Released: 1.6.0 (tag `v1.6.0`, the spec 1.5 set, D241–D243, with the new crate `xitekit-mcp`), after 1.0.0 to 1.5.0; 1.6.1 (a PageForm redirect fix) and 1.6.2 (spec 1.6.0, D244 idle-session warning, XIT-550/551) are released; 1.6.3 (a MediaField rollback fix, XIT-547), 1.7.0 (laravel-rust 0.4, XIT-553) and 1.7.1 (spec 1.7.0, D245–D247 export, saved views, ordering, XIT-556/558) are released; 1.7.2 (spec 1.9.0, D248 development MCP server, D249 change log, typed column references, XIT-565/570/573/576) was tagged but its release check failed on the facade, so it was never published; 1.7.3 (the facade `database-*` driver features, same content) is released; 1.8.0 (laravel-rust 0.5, XIT-579) is released; 1.8.1 (server texts in the request's language, XIT-580) is released; 1.8.2 (runtime media disks and named activity logs on the newer spatie crates, XIT-581) is released; 1.8.3 (spec 1.10.0, D250, XIT-583; client documents with other grant types, XIT-585) is released; 1.9.0 (laravel-rust 0.7, XIT-595; D251 command icons, XIT-590; D252 date locale, XIT-594) is released; 1.9.1 (spec 1.12.0, D253 password confirmation, XIT-597) is released; 1.9.2 (Ukrainian lines for the D253 messages) is prepared, not tagged. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
@@ -227,6 +227,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-163 | Spec 1.10.0 (D250): repin, `change_log_name`, `record`/`LOG`/`ChangeLog::event`/`log` refuse names outside `ownEvent` | P2 | spec 1.10.0 | XIT-583 |
 | RS-164 | A client metadata document may list grant and response types this server does not have, as long as ours are among them; release 1.8.3 | P1 | RS-152 | XIT-585 |
 | RS-165 | laravel-rust 0.7 (0.6 skipped): dependency range, docs and canary; the demo checks passwords itself because `Auth::validate` now throttles logins (gap 25); release 1.9.0 | P1 | laravel-rust 0.7 | XIT-595 |
+| RS-166 | Active sign-ins in the profile (D254): the registry `SignIns` with its Redis and memory stores, `profile.sessions` state and calls, failed passwords counted per actor and sign-in, demo page; brief below | P1 | spec D254 | XIT-600 |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
@@ -1370,3 +1371,143 @@ it asks of this server; the authorization server metadata already names the type
 ### Not in scope
 
 - Serving the JWT bearer grant.
+
+## RS-166 — Active sign-ins in the profile (XIT-600)
+
+> **Status:** Done, unreleased. The contract is spec D254; the guide is `docs/guide/auth.md`, "Active sign-ins".
+
+### Problem
+
+A user who is signed in on several devices cannot see where, and cannot end one of those sign-ins. They can only change
+the password, which ends all the others unseen.
+
+### Goal
+
+A page of the profile lists the user's own active sign-ins: browser and system, address, when signed in, last active, which
+one is this one. Two actions: end one, and sign out everywhere else. Several sign-ins at once stay normal.
+
+### What is there (laravel-rust 0.7.0, xitekit-rs 1.9.2, read in the sources)
+
+| Piece | What it does | What is missing |
+|---|---|---|
+| Redis session driver | one key per session, deleted at sign-out; a request still running cannot store it again (`SET XX`) | gets the user, address and user agent at each write and drops them; no list by user; `destroy_others` does nothing |
+| Database session driver | rows with user, address, user agent, last activity; `destroy_others` deletes | the id in the row is the session id itself; last activity counts background polls too |
+| Password fingerprint in the session | a new password ends every other session at its next request | all or nothing |
+| `TwoFactor::end_other_sessions` and its guard | ends every other session without a new password, also remember-me and remembered devices | all or nothing; no list |
+| `IdleTimeout` | knows active requests from background polls | keeps the time inside the session only |
+| `profile.mcp` | a list with "revoke" and re-authentication by code, password or a recent sign-in | the model for this page |
+
+So the list and "end this one" are new; "everywhere else" has its base.
+
+### Side (xitekit vs app)
+
+General: the contract, the registry, the page, the classification of user agents. The application's: routes, the menu item,
+its audit, an optional place. Nothing changes in laravel-rust; that its Redis driver ignores `destroy_others` goes into
+`docs/laravel-rust-gaps.md`.
+
+### Part 2: xitekit-rs
+
+**The registry.** A middleware, `SignIns`, and a store for it.
+
+1. At a sign-in (a guest before the handler, a user after it, or another user than before) the session gets a random
+   handle of 128 bits and the store one entry under it. The entry has a second random value, the `id` of the page. The
+   handle never leaves the session and the store; neither of the two lets anybody in.
+2. Each later request of a signed-in session looks its entry up **before** the handler. No entry: the sign-in was ended, so
+   the session is invalidated and answered exactly as `IdleTimeout` answers (`401` for a plain call, the login page for a
+   visit). Nothing is kept in the process, so the end holds on every replica from the next request on.
+3. An entry is created only "if it is not there" and updated only "if it is still there", so a request that was running while
+   the sign-in was ended cannot bring it back. Ending one first leaves a stone under its handle (a key of its own, kept for
+   the session's lifetime and an hour), then deletes the entry. A handle with a stone never gets an entry again.
+4. Last activity follows `IdleTimeout` (`IDLE_SESSION_KEY`), so an open tab that only polls does not look active. It is written at most
+   once a minute. Without `IdleTimeout` every request counts. The entry's expiry is moved by every request, polls too, at most
+   once a minute, or an entry would end a session that still lives.
+5. A sign-out, and an end by the idle window, delete the entry. So the middleware stands outside `IdleTimeout` and every other
+   middleware that ends sessions, and inside `StartSession` and Inertia's.
+
+**The store** is a trait with two implementations: Redis, and memory for tests. Redis uses the session's own connection
+(`SESSION_CONNECTION`) and the framework's prefix, so clearing the cache signs nobody out: one key per entry, which expires by
+itself, and one set of handles per user. No Lua, no table. An entry is encrypted with the application's key like the session.
+It expires five minutes after the session itself would. The handle goes into the user's set **before** the entry is written, and the
+set's expiry moves with the entry's; a failed write fails the request. So no live entry is missing from the set. The keys have a
+`:` in them, which no session id has. The encryption is always on, whatever `SESSION_ENCRYPT` says. Applications with sessions in a database need an
+implementation over a table: a follow-up when the first one asks. With the `cookie` driver the middleware refuses to start.
+
+**What an entry holds:** user, sign-in time, last activity, last address, browser, system, kind of device, and a keyed digest of
+the user's password hash. The user agent is reduced to those three at once and neither stored nor logged. The list leaves out
+and deletes entries whose digest is not the current one (a password changed anywhere, also by another application on the same
+table) or whose last activity is more than a minute past the idle window, or whose sign-in is older than the application's limit.
+
+**A new password keeps this browser.** After each request the middleware compares the digest with the user **the guard accepts** (not the id in the session)
+and writes the new one into the current entry. Without that, changing the own password would sign the user out.
+
+**Settings:** the session's lifetime comes from the configuration. The application gives its `IdleTimeout` and, if it has one, its limit
+by age; both only shorten the list, they end nothing.
+
+**Ending the others** does three things in this order: writes a mark "no sign-in without a handle from before now" for the
+user (kept as long as a session), calls `TwoFactor::end_other_sessions` where the application has it, and deletes the other
+entries. The mark closes a gap: a session from before the registry that has not come back yet is in no list.
+`TwoFactor` itself, when it ends the other sessions (the factor turned on, an account linked or unlinked), deletes their entries too.
+
+**Sessions from before the registry** have no handle. The first request takes them in, with a handle made from the session
+id by a keyed hash (the `id` of the page is random here too), so that two parallel first requests make one entry. The release
+signs nobody out. Laravel-rust does not save the session after a `Precognition` request, and while a release rolls out an old replica saves it
+without the handle; so such a session may come again without one. The stone is there for that: it is looked up before the
+entry is made and once more after.
+
+**Remember-me.** An ended browser with a remember-me cookie would be back at once. So an application that offers remember-me
+must rotate the user's remember token when it ends a sign-in, and give this browser a new cookie if it had one; the other
+devices then lose the cookie, not their session. The
+registry asks for that hook when it is built, or for the statement that there is no remember-me.
+
+**Also:** `SignIns::state` and `SignIns::action`, a ready limiter with the counter of part 1 for the application's own password prompts, re-authentication by the same code as `profile.mcp`, a hook `on_ended` for the
+application's audit, a hook `place`, a classifier of user agents without a new dependency (Chrome, Safari, Firefox, Edge,
+Opera, Samsung Internet; Windows, macOS, Linux, Android, iOS, ChromeOS; anything else stays unknown), a guide page, the demo.
+
+### Security
+
+- **Own sign-ins only.** The store is asked for the signed-in user's set; an id is looked up in that set, never alone. No
+  parameter names a user.
+- **Nothing to steal.** No session id, no part or hash of one, no handle, no user agent string and no token in the page, in an
+  error, in the audit or in a log.
+- **Re-authentication for both actions.** With only a stolen session, a thief could otherwise push the owner out again and
+  again. Asking only for "everywhere else" would not help: the rows can be ended one by one. A user with a second factor
+  gives a code, others the password, and a user with neither needs a fresh sign-in. Passwords count per user and login session,
+  so a thief cannot spend the owner's tries; three or more stolen sessions together can reach the ceiling, which is accepted. Wrong codes lock the user as today (D76); a new password lifts that lock and ends all the others.
+- **Closed when in doubt.** No entry, an entry that cannot be read or one of another user ends the session. A Redis that does
+  not answer fails the request, as it does for the session already. An evicted entry is a sign-out, so the existing advice
+  `noeviction` covers it.
+- **At once** means the next request. A request already running ends normally. What the other browser already shows stays
+  on its screen until then; its next page clears the history and the cache. A websocket that is already open stays
+  open: an application with channels closes the user's connections in `on_ended`.
+- **What it does not end:** personal tokens, connected agents and API keys. The page says so and links there.
+- **The address** comes from `request.ip()`. Without trusted proxies it is the proxy's: then the list shows none.
+- **The user agent** is the client's word. It is a hint, never used for a decision, and only known names reach the page.
+- **Roll back:** a sign-in ended alone, whose browser has not come back since, lives again under a version without the registry until its session
+  expires. Ended by "everywhere else" it stays ended where the two-factor guard is in place.
+- **Kept:** nothing after a sign-in is over. No history of sign-ins; that would be another task.
+
+### Tests (denial first)
+
+- Another user's id, an unknown one and an ended one: the same answer, byte for byte, and nothing changes.
+- A guest `401`, no `X-Xitekit` `400`, a stale CSRF token `419`, impersonated `403`, the current one `403`.
+- No or a wrong password or code: `422` and nothing ended; too many: `429`, on the counter of the other prompts.
+- Two clients of one user, two applications on one Redis: ended on one, `401` from the other at the next request.
+- A slow request that began before the end and finishes after it does not revive the sign-in.
+- "Everywhere else": this one stays, all others go, also one from before the registry that is in no list.
+- Ended, then remember-me: still out. A new password, the idle end and a sign-out leave no entry in the list.
+- Changing the own password keeps this browser and ends the others.
+- A session from before the registry, seen only by `Precognition` requests and then ended, does not come back; nor does one
+  that an older version saved again without its handle.
+- The store does not answer, an entry that cannot be read, an entry of another user: the handler does not run.
+- Two sign-ins that end each other at the same moment: both are out.
+- A store that fails between its two writes leaves no live sign-in that the list does not show.
+- A thief's wrong passwords leave the owner's own tries untouched. A new session id does not reset the counter, and many login
+  sessions together stop at the ceiling.
+- An ended session with a stale CSRF token gets `419`, as after the idle end.
+- Two parallel first requests of an old session make one entry. A poll moves the expiry and not the last activity.
+- The page, the answers and the logs hold neither the session id nor the user agent.
+- Signing in from a second browser leaves the first signed in.
+
+### Order
+
+Spec, then xitekit-rs and xitekit-vue, then one release of each. Sonnet reviews all, Fable the security of parts 1 and 2.

@@ -25,6 +25,8 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 step test
 cargo test --workspace --locked
 cargo test --workspace --all-features --locked
+step redis
+bash scripts/test-redis.sh
 step cargo-deny
 cargo deny check licenses bans sources
 step check-spec

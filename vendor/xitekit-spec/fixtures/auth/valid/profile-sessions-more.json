@@ -1,0 +1,778 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/sessions",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "profile.sessions",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.sessions",
+  "sessions": {
+    "actions": [
+      "end_others"
+    ],
+    "items": [
+      {
+        "actions": [],
+        "address": "203.0.113.24",
+        "client": {
+          "browser": "Chrome",
+          "device": "desktop",
+          "system": "macOS"
+        },
+        "current": true,
+        "id": "q7Jm2xVb9TnKc4LwRz8YpA",
+        "lastActiveAt": "2027-01-01T12:00:00Z",
+        "place": "Kyiv, Ukraine",
+        "signedInAt": "2027-01-01T08:00:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000000",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000001",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000002",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000003",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000004",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000005",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000006",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000007",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000008",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000009",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000010",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000011",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000012",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000013",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000014",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000015",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000016",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000017",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000018",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000019",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000020",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000021",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000022",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000023",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000024",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000025",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000026",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000027",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000028",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000029",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000030",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000031",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000032",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000033",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000034",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000035",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000036",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000037",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000038",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000039",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000040",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000041",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000042",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000043",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000044",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000045",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000046",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000047",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      },
+      {
+        "actions": [
+          "end"
+        ],
+        "address": "2001:db8::7",
+        "client": {
+          "browser": "Samsung Internet",
+          "device": "phone",
+          "system": "Android"
+        },
+        "current": false,
+        "id": "s000000000000000000048",
+        "lastActiveAt": "2027-01-01T07:41:00Z",
+        "signedInAt": "2026-12-30T17:20:00Z"
+      }
+    ],
+    "more": 3,
+    "reauth": "password"
+  },
+  "values": {
+    "current_password": ""
+  }
+}

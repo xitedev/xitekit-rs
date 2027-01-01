@@ -44,6 +44,8 @@ Before the first release without a suffix it may stay on the patch sequence of t
 
 The patch expectation "a patch must not require implementation code changes" below does not apply to a pre-release behaviour change. A behaviour change or required case for an existing rule is not Breaking, because no JSON validity and no existing fixture expectation changes; one that adds a new requirement is (above).
 
+D254 item 6 changes the password counter of D253 item 5 without a new requirement: a backend that still counts failed passwords per actor alone conforms.
+
 ## Publishing (D118)
 
 Schemas are published at their `$id` URLs, which keep the exact version; a published version's files never change. Packages keep their own semver and map it to a spec 1.x minor in their README.

@@ -825,6 +825,7 @@ pub struct TwoFactor<U, S> {
     allowed: Vec<String>,
     limits: TwoFactorLimits,
     device_cookie: String,
+    sign_ins: Option<crate::sign_ins::SignIns<U>>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -888,6 +889,7 @@ where
             allowed: Vec::new(),
             limits: TwoFactorLimits::default(),
             device_cookie: DEVICE_COOKIE.to_owned(),
+            sign_ins: None,
             user: PhantomData,
         }
     }
@@ -960,6 +962,16 @@ where
             "TwoFactor::device_cookie: `{name}` is not a cookie name of its own"
         );
         self.device_cookie = name;
+        self
+    }
+
+    /// The application's registry of active sign-ins (D254): where these flows end the actor's
+    /// other sessions (two-factor turned on, a provider linked or unlinked,
+    /// [`end_other_sessions`](Self::end_other_sessions)), the registry ends them too, so none
+    /// stays in the list.
+    #[must_use]
+    pub fn sign_ins(mut self, sign_ins: crate::sign_ins::SignIns<U>) -> Self {
+        self.sign_ins = Some(sign_ins);
         self
     }
 
@@ -1114,6 +1126,25 @@ where
         request: &Request,
         user: &U,
     ) -> laravel::Result<impl FnOnce(Response) -> Response + use<U, S>> {
+        let finish = self.new_generation(request, user).await?;
+        self.sign_ins_ended(request, user).await?;
+        Ok(finish)
+    }
+
+    /// The other sessions of `user` are over: so are their entries in the registry.
+    async fn sign_ins_ended(&self, request: &Request, user: &U) -> laravel::Result<()> {
+        match &self.sign_ins {
+            Some(sign_ins) => sign_ins.others_ended(request, user).await,
+            None => Ok(()),
+        }
+    }
+
+    /// [`end_other_sessions`](Self::end_other_sessions) without the registry of sign-ins.
+    pub(crate) async fn new_generation(
+        &self,
+        request: &Request,
+        user: &U,
+    ) -> laravel::Result<impl FnOnce(Response) -> Response + use<U, S>> {
         let generation = random_token()?;
         let session = request.session()?;
         // The session that ends the others keeps its place even when a parallel request of it
@@ -1130,6 +1161,35 @@ where
         let companion = request
             .cookie(REMEMBER_COOKIE)
             .map(|_| self.companion(user, &version, Some(&generation)))
+            .transpose()?;
+        Ok(move |response: Response| match companion {
+            Some(companion) => {
+                response.with_cookie(Cookie::new(REMEMBER_COOKIE, companion).forever())
+            }
+            None => response,
+        })
+    }
+
+    /// One other session of `user` is over ([`SignIns`](crate::sign_ins::SignIns)), and `fresh` is
+    /// the user with a new remember token: remembered devices are revoked, and this browser's
+    /// remember-me companion, if it was right, follows the token.
+    pub(crate) async fn one_ended(
+        &self,
+        request: &Request,
+        user: &U,
+        fresh: &U,
+    ) -> laravel::Result<impl FnOnce(Response) -> Response + use<U, S>> {
+        self.revoke_devices(user, DeviceRevocation::OtherSessionsEnded)
+            .await?;
+        let enrollment = self.store.enrollment(user).await?;
+        let version = self.version(user, enrollment.as_ref())?;
+        let stored = self.generation(user).await?;
+        let generation = stored.as_ref().map(|(value, _)| value.as_str());
+        let held = self.companion(user, &version, generation)?;
+        let companion = request
+            .cookie(REMEMBER_COOKIE)
+            .filter(|cookie| constant_time_eq(cookie.as_bytes(), held.as_bytes()))
+            .map(|_| self.companion(fresh, &version, generation))
             .transpose()?;
         Ok(move |response: Response| match companion {
             Some(companion) => {
@@ -1677,7 +1737,7 @@ where
         values: &Map<String, Value>,
     ) -> laravel::Result<Result<(), Response>> {
         if user.auth_password().is_some() {
-            return self.check_current_password(auth, user, values).await;
+            return check_password_field(request, auth, user, values).await;
         }
         let Some(enrollment) = self.store.enrollment(user).await? else {
             return Ok(Err(error_body(
@@ -1700,35 +1760,6 @@ where
             Ok(_) => Ok(Ok(())),
             Err(refusal) => Ok(Err(refusal.into_response())),
         }
-    }
-
-    /// The `current_password` of a settings action, throttled per actor on the shared
-    /// failed-password counter (D253 item 5): `422` under `current_password` when wrong.
-    pub(crate) async fn check_current_password(
-        &self,
-        auth: &Auth<U>,
-        user: &U,
-        values: &Map<String, Value>,
-    ) -> laravel::Result<Result<(), Response>> {
-        let actor = actor_key(user)?;
-        // D253 item 5: one failed-password counter per actor over every password prompt,
-        // reserved before the check.
-        if let Err(seconds) = crate::confirm::reserve_password_attempt(&actor).await? {
-            return Ok(Err(crate::too_many_attempts(seconds)));
-        }
-        let password = values
-            .get("current_password")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if password.is_empty() || !auth.check_password(&Password::from(password)).await? {
-            return Ok(Err(crate::invalid(&xitekit_core::validation_error(
-                "current_password",
-                crate::tr(PASSWORD_INVALID),
-            ))
-            .into_response()));
-        }
-        crate::confirm::password_attempt_passed(&actor).await?;
-        Ok(Ok(()))
     }
 
     /// A fresh single-use code of an actor with two-factor for a settings action: `422`
@@ -1909,6 +1940,7 @@ where
         self.store.forget_devices(user).await?;
         let enrollment = Enrollment::new(secret, u8::try_from(codes.codes.len()).unwrap_or(0));
         let response = self.rebind(request, user, Some(&enrollment)).await?;
+        self.sign_ins_ended(request, user).await?;
         self.notify(user, TwoFactorEvent::Enabled).await;
         Ok(response(json_answer(&TwoFactorResponse::RecoveryCodes(
             codes.codes,
@@ -2019,7 +2051,14 @@ where
             .cookie(REMEMBER_COOKIE)
             .is_some_and(|cookie| constant_time_eq(cookie.as_bytes(), companion.as_bytes()));
         let held = session.get::<String>(SESSION_GENERATION);
+        // An impersonating session is its impersonator's sign-in (D254 item 4): the registry ends
+        // it with that one, and a generation of the impersonated user does not.
+        let impersonated = match &self.sign_ins {
+            Some(sign_ins) => sign_ins.impersonated(&request)?,
+            None => false,
+        };
         let ended = match &stored {
+            _ if impersonated => false,
             // A session that held a generation the store no longer has: fail closed.
             None => held.is_some(),
             Some((value, kept)) => {
@@ -2039,7 +2078,9 @@ where
                 .without_cookie(REMEMBER_WEB_COOKIE)
                 .without_cookie(REMEMBER_COOKIE));
         }
-        if let Some((generation, _)) = &stored {
+        if let Some((generation, _)) = &stored
+            && !impersonated
+        {
             let current = held
                 .as_ref()
                 .is_some_and(|held| constant_time_eq(held.as_bytes(), generation.as_bytes()));
@@ -2293,6 +2334,33 @@ pub(crate) async fn read_values(request: &mut Request) -> laravel::Result<Map<St
         },
         _ => Map::new(),
     })
+}
+
+/// The `current_password` of a settings action, throttled on the failed-password counter of
+/// every prompt (D253 item 5, D254 item 6): `422` under `current_password` when wrong.
+pub(crate) async fn check_password_field<U: Authenticatable>(
+    request: &Request,
+    auth: &Auth<U>,
+    user: &U,
+    values: &Map<String, Value>,
+) -> laravel::Result<Result<(), Response>> {
+    let attempts = crate::confirm::PasswordAttempts::of(request, user)?;
+    if let Err(seconds) = attempts.reserve().await? {
+        return Ok(Err(crate::too_many_attempts(seconds)));
+    }
+    let password = values
+        .get("current_password")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if password.is_empty() || !auth.check_password(&Password::from(password)).await? {
+        return Ok(Err(crate::invalid(&xitekit_core::validation_error(
+            "current_password",
+            crate::tr(PASSWORD_INVALID),
+        ))
+        .into_response()));
+    }
+    attempts.passed().await?;
+    Ok(Ok(()))
 }
 
 pub(crate) fn text(values: &Map<String, Value>, name: &str) -> String {

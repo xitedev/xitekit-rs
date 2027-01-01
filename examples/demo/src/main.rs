@@ -15,6 +15,7 @@ mod mcp;
 mod pages;
 mod phone;
 mod protocol;
+mod sign_ins;
 mod social;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,8 @@ mod tests_mcp;
 mod tests_oauth;
 #[cfg(test)]
 mod tests_phone;
+#[cfg(test)]
+mod tests_sign_ins;
 #[cfg(test)]
 mod tests_social;
 #[cfg(test)]
@@ -463,6 +466,14 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(social::SETTINGS_PAGE, social::show_settings);
             route.post("/_xk/profile/social/{action}", social::action);
         });
+    // Active sign-ins (D254): plain-JSON actions like two-factor's.
+    route
+        .middleware(NoStore)
+        .middleware(Authenticate)
+        .group(|route| {
+            route.get(sign_ins::SETTINGS_PAGE, sign_ins::show_settings);
+            route.post("/_xk/profile/sessions/{*path}", sign_ins::action);
+        });
     // MCP tokens in the profile (D242): plain-JSON actions like two-factor's.
     route
         .middleware(NoStore)
@@ -599,6 +610,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 }),
                 ..Default::default()
             });
+            let sign_ins = sign_ins::registry();
+            app.instance(sign_ins.clone());
+            // Turning two-factor on or linking a provider ends the other sign-ins in the list too.
+            let flows = flows.sign_ins(sign_ins);
             let flows = match options.device_cookie {
                 Some(name) => flows.device_cookie(name),
                 None => flows,
@@ -696,6 +711,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 // Errors are never nested under a client's `X-Inertia-Error-Bag` (D51).
                 web.append(IgnoreErrorBag);
                 web.append(inertia::middleware(HandleInertiaRequests));
+                // Active sign-ins (D254): an ended one is refused; outside everything that ends
+                // sessions.
+                web.append(sign_ins::registered);
                 // Two-factor (D76): signs out sessions that skipped the second factor and
                 // confines a session that must enroll.
                 web.append(two_factor::guard);

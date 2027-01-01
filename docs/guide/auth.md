@@ -129,11 +129,12 @@ route.post("/_xk/form/api-keys", store).middleware(guard);
 confirm::confirm_password(&request, &auth, &password, is_impersonating(&request), "/admin").await
 ```
 
-Every password prompt of an actor shares one failed-password counter
-(`confirm::PASSWORDS_PER_MINUTE`, 5 a minute), reserved before the check: the endpoint and the
-`current_password` of the two-factor settings already use it; call
-`confirm::reserve_password_attempt(&actor)` and `confirm::password_attempt_passed(&actor)`
-(with `two_factor::actor_key(&user)`) where your application checks the current password, such
+Every password prompt of a sign-in shares one failed-password counter
+(`confirm::PASSWORDS_PER_MINUTE`, 5 a minute; with the registry of sign-ins per actor and
+sign-in, see "Active sign-ins"), reserved before the check: the endpoint and the
+`current_password` of the two-factor settings already use it; take
+`confirm::PasswordAttempts::of(&request, &user)?` and call `reserve()` before the check and
+`passed()` after a right one where your application checks the current password, such
 as `profile.password`, so a stolen session gets one guessing budget. A JSON client gets `204`;
 an Inertia submit `303` back to where `RequirePassword` was. A wrong or empty password, and an
 actor without one, is `422` with `This password is incorrect.` under `password`; over the limit
@@ -143,6 +144,87 @@ secret): `revoke_locked_states` (and so `signed_in` and `password_changed`) forg
 another actor in the same session is never confirmed. Send
 `SharedProps::password_confirmation()` on `app` pages of an actor who has a password, never in
 an impersonated session, and only to renderers on a spec release with D253.
+
+## Active sign-ins (D254)
+
+`/_xk/profile/sessions` lists where the actor is signed in now, ends one of those sign-ins and
+signs out everywhere else. laravel-rust keeps no such list in Redis, so
+`xitekit_laravel_rust::sign_ins::SignIns` keeps one beside the sessions: a random handle in the
+session, one encrypted entry under it in the store. Every request of a signed-in session looks
+its entry up before the handler runs; no entry means that the sign-in was ended.
+
+```rust,ignore
+use xitekit_laravel_rust::sign_ins::{RedisSignIns, RememberMe, SignIns};
+
+// One instance for the application, in the container (feature `sign-ins-redis`).
+fn sign_ins() -> SignIns<User> {
+    SignIns::new(
+        RedisSignIns,                       // on the sessions' own connection
+        RememberMe::rotated_by(rotate),     // or `never()`: no form offers remember-me
+        |session| session.get("impersonator_id"), // `|_| None` when nobody impersonates
+    )
+    .idle(idle())                           // the same IdleTimeout as the middleware's
+    .max_age(Duration::from_secs(8 * 24 * 60 * 60)) // only if the application has a limit
+    .access_href("/profile/mcp")            // what these actions do not end
+    .on_ended(audit)
+}
+
+// Store `token` as `UserProvider::update_remember_token` does; return the user read again.
+async fn rotate(user: User, token: String) -> laravel::Result<User> { .. }
+
+#[laravel::http::middleware]
+async fn registry(auth: Auth<User>, sign_ins: Inject<SignIns<User>>, request: Request, next: Next)
+    -> laravel::Result<Response>
+{
+    sign_ins.handle(&auth, request, next).await
+}
+
+web.append(inertia::middleware(HandleInertiaRequests));
+web.append(registry);            // outside everything that ends a session
+web.append(idle());
+web.append(two_factor::guard);
+
+// The page and its calls, behind `NoStore` and `Authenticate`; `second_factor` is the
+// application's `TwoFactor`, or `NoSecondFactor`.
+route.get("/profile/sessions", ..);              // render(Page::form(sign_ins.form(..)?)), None: 403
+route.post("/_xk/profile/sessions/{*path}", ..); // sign_ins.action(&mut request, &auth, &second_factor, &path)
+```
+
+- Give the same registry to the two-factor flows with `TwoFactor::sign_ins(registry.clone())`:
+  then turning two-factor on, and linking or unlinking a provider, take the other sign-ins off
+  the list too. A new password does it by itself, whoever changed it.
+- Both actions ask for the password, for a code when two-factor is on, or, when the actor has
+  neither, for a sign-in of the last five minutes in this very browser. Wrong passwords are
+  counted per actor **and sign-in** (5 a minute, 20 an hour), with a ceiling of 60 an hour per
+  actor, so that a stolen session cannot use up its owner's tries. `confirm_password` and the
+  two-factor settings share the counter. For a password prompt of your own take
+  `confirm::PasswordAttempts::of(&request, &user)?` and call `reserve()` before the check and
+  `passed()` after a right one.
+- Remember-me: an ended browser with a valid cookie would be back at once. So ending one
+  sign-in replaces the remember token of the user: the other devices keep their sessions and
+  lose the cookie, and the browser that asked gets a new one (through `auth.login`, so the
+  framework's login event fires). Devices remembered for the second factor are forgotten too.
+- A sign-in past the idle window or `max_age` is left out of the list and ended with it, so
+  applications that share the users and the store need the same two limits.
+- While somebody impersonates, the session stays in the impersonator's list and ends with their
+  sign-in. The id your function returns must serialize as the user's `auth_id` does (`1`, not
+  `"1"`), else the session ends. A new password of the impersonator set by another application is
+  noticed when the impersonation ends or when they open the list.
+- "At once" means the next request. `on_ended` is the place to close open websocket
+  connections, and for the audit; it gets the browser and address of each ended sign-in, never
+  an id.
+- Access tokens, connected agents and API keys are not sign-ins and stay; `access_href` links to
+  their page.
+- The address is `request.ip()`: set the trusted proxies. Private addresses are left out, since
+  behind an untrusted proxy it is the proxy's (`private_addresses()` keeps them).
+- Sessions need a store on the server: `redis` (with `maxmemory-policy noeviction`, as the
+  sessions themselves do). With the `cookie` driver a signed-in request fails. For sessions in a
+  database implement `SignInStore` over a table. `MemorySignIns` is for tests and one process.
+- Nobody is signed out by the release that adds the registry: a session from before it is taken
+  in at its next request, and "everywhere else" ends one that has not come back yet. The
+  exception is a session that is impersonating at that moment: it ends.
+- Going back to a version without the registry, a browser that was ended alone and has not come
+  back since is signed in again until its session expires.
 
 ## Two-factor authentication (D76)
 

@@ -36,6 +36,14 @@ pub const CONFIRM_REQUIRED_MESSAGE: &str = "Password confirmation required.";
 /// The message under `password` for every refused confirmation (`auth.confirm.failed`).
 pub const CONFIRM_FAILED_MESSAGE: &str = "This password is incorrect.";
 
+/// Failed passwords one sign-in may type an hour (D254 item 6), behind
+/// [`SignIns`](crate::sign_ins::SignIns).
+pub const PASSWORDS_PER_HOUR: i64 = 20;
+
+/// Failed passwords over all sign-ins of an actor an hour (D254 item 6): three times what one
+/// sign-in may use, so that one stolen session cannot reach it.
+pub const ACTOR_PASSWORDS_PER_HOUR: i64 = 60;
+
 /// The session key of the confirmation: the actor it was made for and when (Unix seconds).
 pub const CONFIRMED_SESSION_KEY: &str = "_xk_password_confirmed";
 
@@ -276,21 +284,27 @@ fn throttle_keys(actor: &str) -> (String, String) {
 /// [`actor_key`](crate::two_factor::actor_key) of the user. Every password prompt of the actor
 /// shares this counter: the confirmation endpoint, the `current_password` of the two-factor,
 /// social and MCP settings, and the application's own `profile.password` should call it too.
+/// Behind [`SignIns`](crate::sign_ins::SignIns) those prompts count per sign-in instead: use
+/// [`PasswordAttempts`], or the actor has a second budget here.
 /// `Err(seconds)` when over the limit; call [`password_attempt_passed`] after a right password.
 ///
 /// # Errors
 ///
 /// Cache failures.
 pub async fn reserve_password_attempt(actor: &str) -> laravel::Result<Result<(), u64>> {
+    reserve_one(&throttle_keys(actor).0, PASSWORDS_PER_MINUTE, 60).await
+}
+
+async fn reserve_one(key: &str, limit: i64, window: i64) -> laravel::Result<Result<(), u64>> {
     use laravel::prelude::*;
-    let (key, until_key) = throttle_keys(actor);
-    let count = laravel::cache::increment_or_add(&key, 1, 60.seconds()).await?;
+    let until_key = format!("{key}:until");
+    let count = laravel::cache::increment_or_add(key, 1, window.seconds()).await?;
     let now = laravel::now().timestamp().as_second();
-    laravel::cache::add(&until_key, now + 60, 60.seconds()).await?;
-    if count > PASSWORDS_PER_MINUTE {
+    laravel::cache::add(&until_key, now + window, window.seconds()).await?;
+    if count > limit {
         let until = laravel::cache::get::<i64>(&until_key)
             .await?
-            .unwrap_or(now + 60);
+            .unwrap_or(now + window);
         return Ok(Err(u64::try_from((until - now).max(1)).unwrap_or(1)));
     }
     Ok(Ok(()))
@@ -306,6 +320,140 @@ pub async fn password_attempt_passed(actor: &str) -> laravel::Result<()> {
     laravel::cache::forget(&key).await?;
     laravel::cache::forget(&until_key).await?;
     Ok(())
+}
+
+/// The failed-password counter of one prompt (D253 item 5, D254 item 6), for the application's
+/// own prompts (`profile.password`): reserve before the check, tell it about a right password.
+///
+/// Behind [`SignIns`](crate::sign_ins::SignIns) a sign-in has [`PASSWORDS_PER_MINUTE`] and
+/// [`PASSWORDS_PER_HOUR`] of its own, so a stolen session cannot use up the owner's tries, and
+/// all of an actor's sign-ins together [`ACTOR_PASSWORDS_PER_HOUR`]. Without the registry it is
+/// [`reserve_password_attempt`]. The counter of a sign-in outlives a new session id and is kept
+/// under a keyed digest, never under the session id or a hash of it.
+///
+/// Not for a password reset or a sign-in: they have their own limits, and a reset must work
+/// when this counter is used up.
+///
+/// ```no_run
+/// # use laravel::auth::{Auth, Authenticatable};
+/// # use laravel::hash::Password;
+/// # use laravel::http::Request;
+/// use xitekit_laravel_rust::confirm::PasswordAttempts;
+///
+/// async fn current_password_is_right<U: Authenticatable>(
+///     request: &Request,
+///     auth: &Auth<U>,
+///     user: &U,
+///     password: &Password,
+/// ) -> laravel::Result<Result<bool, u64>> {
+///     let attempts = PasswordAttempts::of(request, user)?;
+///     if let Err(seconds) = attempts.reserve().await? {
+///         return Ok(Err(seconds)); // xitekit_laravel_rust::too_many_attempts(seconds)
+///     }
+///     let right = auth.check_password(password).await?;
+///     if right {
+///         attempts.passed().await?;
+///     }
+///     Ok(Ok(right))
+/// }
+/// ```
+pub struct PasswordAttempts {
+    actor: String,
+    /// The actor with their kind of account, and the sign-in; `None` without the registry.
+    sign_in: Option<(String, String)>,
+}
+
+impl std::fmt::Debug for PasswordAttempts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PasswordAttempts").finish_non_exhaustive()
+    }
+}
+
+impl PasswordAttempts {
+    /// The counter of `user` in the sign-in of `request`.
+    ///
+    /// # Errors
+    ///
+    /// A route without the session; no `APP_KEY`.
+    pub fn of<U: Authenticatable>(request: &Request, user: &U) -> laravel::Result<Self> {
+        let actor = crate::two_factor::actor_key(user)?;
+        let registered = request.extension::<crate::sign_ins::Registered>();
+        let sign_in = if let Some(crate::sign_ins::Registered(user_type)) = registered {
+            // The first request of a remember-me sign-in has no handle yet: all of an actor's
+            // share one counter, or each would bring its own tries.
+            let handle = crate::sign_ins::handle_of(request.session()?);
+            let key = crate::two_factor::app_key()?;
+            let of = |handle: &str| {
+                let parts = [
+                    b"password-attempts".as_slice(),
+                    user_type.as_bytes(),
+                    actor.as_bytes(),
+                    handle.as_bytes(),
+                ];
+                crate::two_factor::keyed_hex(&key, &parts)
+            };
+            Some((of("*"), of(handle.as_deref().unwrap_or(""))))
+        } else {
+            None
+        };
+        Ok(Self { actor, sign_in })
+    }
+
+    /// Reserve one check before checking, so parallel requests get no more than the limit;
+    /// `Err(seconds)` when there is none left.
+    ///
+    /// # Errors
+    ///
+    /// Cache failures.
+    pub async fn reserve(&self) -> laravel::Result<Result<(), u64>> {
+        let Some((every, sign_in)) = &self.sign_in else {
+            return reserve_password_attempt(&self.actor).await;
+        };
+        // The sign-in's own limits first: what they refuse does not count for the actor.
+        for (key, limit, window) in [
+            (
+                format!("xitekit-password:{sign_in}"),
+                PASSWORDS_PER_MINUTE,
+                60,
+            ),
+            (
+                format!("xitekit-password-hour:{sign_in}"),
+                PASSWORDS_PER_HOUR,
+                3600,
+            ),
+            (
+                format!("xitekit-password-actor:{every}"),
+                ACTOR_PASSWORDS_PER_HOUR,
+                3600,
+            ),
+        ] {
+            if let Err(seconds) = reserve_one(&key, limit, window).await? {
+                return Ok(Err(seconds));
+            }
+        }
+        Ok(Ok(()))
+    }
+
+    /// The reserved check found the right password: the sign-in starts afresh, and the actor
+    /// gets this one check back.
+    ///
+    /// # Errors
+    ///
+    /// Cache failures.
+    pub async fn passed(&self) -> laravel::Result<()> {
+        let Some((every, sign_in)) = &self.sign_in else {
+            return password_attempt_passed(&self.actor).await;
+        };
+        for key in [
+            format!("xitekit-password:{sign_in}"),
+            format!("xitekit-password-hour:{sign_in}"),
+        ] {
+            laravel::cache::forget(&key).await?;
+            laravel::cache::forget(&format!("{key}:until")).await?;
+        }
+        laravel::cache::decrement(&format!("xitekit-password-actor:{every}"), 1).await?;
+        Ok(())
+    }
 }
 
 /// `POST /_xk/auth/confirm-password` (D253 item 3) for the signed-in actor of `auth`: checks
@@ -340,7 +488,8 @@ pub async fn confirm_password<U: Authenticatable>(
     }
     let client = Client::of(request);
     let actor = crate::two_factor::actor_key(&user)?;
-    if let Err(seconds) = reserve_password_attempt(&actor).await? {
+    let attempts = PasswordAttempts::of(request, &user)?;
+    if let Err(seconds) = attempts.reserve().await? {
         if client == Client::Json {
             return Ok(crate::too_many_attempts(seconds));
         }
@@ -356,7 +505,7 @@ pub async fn confirm_password<U: Authenticatable>(
             crate::tr(CONFIRM_FAILED_MESSAGE),
         )));
     }
-    password_attempt_passed(&actor).await?;
+    attempts.passed().await?;
     let login = crate::parent::login_secret(request, true)?.unwrap_or_default();
     let session = request.session()?;
     session.put(

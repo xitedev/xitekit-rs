@@ -648,6 +648,18 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 - **Upstream request** (for laravel-rust, not filed). A throttle option on `validate`, and the
   throttled login answered as `TooManyAttempts` with `Retry-After` for JSON clients.
 
+## 26. The Redis session driver keeps no list of a user's sessions (laravel-rust 0.7)
+
+- **What.** D254 lists an actor's sign-ins and ends one. The Redis driver gets the user, address
+  and user agent at each write and drops them, and its `destroy_others` does nothing, so a list
+  or the end of one session is not possible through it.
+- **Evidence.** `laravel-rust-http-0.7.0/src/session/` (the Redis store's `write` and
+  `destroy_others`; only the database store uses them).
+- **Here.** Worked around (XIT-600, RS-166): `sign_ins::SignIns` keeps its own entries beside the
+  sessions, keyed by a random handle inside the session, and refuses a session without one.
+- **Upstream request** (for laravel-rust, not filed). A per-user index in the Redis driver,
+  `destroy_others` over it, and the end of one session by an opaque name.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
@@ -659,7 +671,7 @@ break it.
   dotted keys into nested props, keeping the siblings of a plain shared object
   (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
   `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
-- **The signed-in user is the session key `_auth.web.id`.** `IdleTimeout` reads it to tell a
+- **The signed-in user is the session key `_auth.web.id`.** `IdleTimeout` and `SignIns` read it to tell a
   signed-in session from a guest's (`laravel-rust-http-0.7.0/src/session/mod.rs:520`). If the key changes, no session counts
   as signed in, nothing is signed out, and `tests/idle.rs` fails.
 - **The intended page is the session key `url.intended`.** `intended_page` reads it under

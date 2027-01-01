@@ -281,6 +281,19 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/confirm-with-confirmation.json",
     "auth/invalid/confirm-with-email-other-name.json",
     "auth/invalid/confirm-with-email.json",
+    // D254: the rules between the items of a state and its re-authentication field are
+    // `check:schema` rules; `Form` rejects them.
+    "auth/invalid/profile-sessions-code-value.json",
+    "auth/invalid/profile-sessions-current-not-first.json",
+    "auth/invalid/profile-sessions-current-with-end.json",
+    "auth/invalid/profile-sessions-duplicate-id.json",
+    "auth/invalid/profile-sessions-more-below-limit.json",
+    "auth/invalid/profile-sessions-no-current.json",
+    "auth/invalid/profile-sessions-other-without-end.json",
+    "auth/invalid/profile-sessions-password-value.json",
+    "auth/invalid/profile-sessions-reauth-without-field.json",
+    "auth/invalid/profile-sessions-signin-with-field.json",
+    "auth/invalid/profile-sessions-two-current.json",
     // D109: the identifier rules (`authIdentifierProblems`) and never-echoed one-time-code
     // inputs are `check:schema` rules; `Form` rejects them.
     "auth/invalid/login-email-and-phone.json",
@@ -473,6 +486,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", Some("twoFactorResponse")) => roundtrip::<xk::auth::TwoFactorResponse>,
         ("auth", Some("consentResponse")) => roundtrip::<xk::auth::ConsentResponse>,
         ("auth", Some("mcpResponse")) => roundtrip::<xk::auth::McpResponse>,
+        ("auth", Some("sessionsResponse")) => roundtrip::<xk::auth::SessionsResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
         ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,
@@ -1036,6 +1050,9 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "auth/defs/twoFactorResponse/",
         "auth/invalid/profile-twofactor-",
         "auth/invalid/twofactor-",
+        // Active sign-ins (D254).
+        "auth/defs/sessionsResponse/",
+        "auth/invalid/profile-sessions-",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

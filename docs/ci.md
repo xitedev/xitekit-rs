@@ -16,7 +16,7 @@ pushed release tag, GitHub-hosted runners, the same pinned container ("Release w
 | fmt | `cargo fmt --all --check` | yes |
 | clippy (1.99) | `cargo clippy --workspace --all-targets [--all-features] --locked -- -D warnings` | yes |
 | test (1.99) | `cargo test --workspace [--all-features] --locked` | yes |
-| test (PostgreSQL 17) | `scripts/test-db.sh postgres` | yes |
+| test (PostgreSQL 17) | `scripts/test-db.sh postgres`, `scripts/test-redis.sh` | yes |
 | test (MySQL 8.4) | `scripts/test-db.sh mysql` | yes |
 | test (stable, informational) | clippy and test with `--all-features` on the newest stable | no (`continue-on-error`) |
 | cargo-deny | `cargo deny check licenses bans sources` | yes |
@@ -41,6 +41,7 @@ after checking the new image.
 |---|---|---|
 | `rust:1.99-bookworm` | every job (git, curl, a C toolchain, perl, rustup with 1.99) | `sha256:e6f2cff35d0f…` |
 | `postgres:17-bookworm` | `test (PostgreSQL 17)` service, cluster `C.UTF-8` | `sha256:1eff563f6c86…` |
+| `redis:8-bookworm` | `test (PostgreSQL 17)` service, for `scripts/test-redis.sh` | `sha256:af882a19a8c1…` |
 | `mysql:8.4` | `test (MySQL 8.4)` service (`utf8mb4_0900_ai_ci` by default) | `sha256:32e5836cf953…` |
 
 The full digests are in the workflows.
@@ -201,6 +202,7 @@ What differs by engine, and what an application has to know:
 ```sh
 scripts/check-all.sh                       # every required check
 XK_SKIP_GITLEAKS=1 scripts/check-all.sh    # without gitleaks installed
+scripts/test-redis.sh                      # the registry of sign-ins on a scratch Redis
 scripts/test-db.sh postgres                # the database tests on PostgreSQL (or mysql)
 ```
 

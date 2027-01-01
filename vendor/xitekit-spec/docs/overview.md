@@ -21,7 +21,7 @@ Every xitekit page is one Inertia page object with the component `Xitekit` (HTTP
 - `errors`: the validation errors of the last submit, one message per key.
 - `data`: the rows, on table pages only.
 
-Sign-in, sign-up, password reset, two-factor and the profile are forms with a `preset` (`auth.login`, `auth.register`, `auth.twofactor`, `profile.edit`, `profile.mcp` and others in `schema/form.schema.json`), so the renderer draws them without page code of the backend's own.
+Sign-in, sign-up, password reset, two-factor and the profile are forms with a `preset` (`auth.login`, `auth.register`, `auth.twofactor`, `profile.edit`, `profile.mcp`, `profile.sessions` and others in `schema/form.schema.json`), so the renderer draws them without page code of the backend's own.
 
 ## Calls after the first load
 

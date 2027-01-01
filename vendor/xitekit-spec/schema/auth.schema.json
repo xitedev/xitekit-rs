@@ -212,6 +212,20 @@
           "additionalProperties": false
         }
       ]
+    },
+    "sessionsResponse": {
+      "title": "SessionsResponse",
+      "description": "D254: JSON answer of a `profile.sessions` action, always with `Cache-Control: no-store`. An id that is unknown, of another actor or already ended is the same bare `404`; the current sign-in is a `403`; a failed re-authentication is a `422` under its field (`reauth` with `reauth: \"signin\"`).",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "const": "ended"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -581,10 +581,11 @@ impl<A: McpApp> McpServer<A> {
                 Some(checked) => checked.map_err(no_store),
                 None => Err(forbidden()),
             },
-            McpReauth::Password => two_factor
-                .check_current_password(auth, user, values)
-                .await?
-                .map_err(no_store),
+            McpReauth::Password => {
+                crate::two_factor::check_password_field(request, auth, user, values)
+                    .await?
+                    .map_err(no_store)
+            }
             _ => {
                 if self.recent_signin(request) {
                     Ok(())

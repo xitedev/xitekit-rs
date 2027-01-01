@@ -77,6 +77,9 @@ pub const AUTH_CONSENT: &str = "/_xk/auth/consent";
 /// Endpoint of the `profile.mcp` page form (D242); its calls are `{endpoint}/tokens`,
 /// `{endpoint}/tokens/{id}/level|revoke` and `{endpoint}/connections/{id}/level|revoke`.
 pub const PROFILE_MCP: &str = "/_xk/profile/mcp";
+/// Endpoint of [`profile_sessions`]; its calls are `POST {endpoint}/{id}/end` and
+/// `POST {endpoint}/end-others` (D254).
+pub const PROFILE_SESSIONS: &str = "/_xk/profile/sessions";
 
 /// Password confirmation endpoint (D253): `POST` with `{password}`; the `auth.confirm` page
 /// posts here too.
@@ -578,6 +581,10 @@ pub use crate::mcp::{
     McpResponse, McpState, McpToken, PERSONAL_TOKEN_PREFIX, is_consent_redirect, is_mcp_host,
     is_token_prefix, is_token_secret,
 };
+pub use crate::sessions::{
+    MAX_SIGN_INS, SessionsPageAction, SessionsResponse, SessionsState, SignIn, SignInAction,
+    SignInClient, SignInDevice, is_place, is_sign_in_id,
+};
 pub use crate::social::{
     AuthProvider, MAX_PROVIDERS, SocialAction, SocialProvider, SocialResponse, SocialState,
     SocialStatus, is_display_account, is_provider_id, is_start_href,
@@ -730,6 +737,24 @@ pub fn profile_mcp(state: McpState) -> Form {
     let reauth = state.reauth;
     let mut form = Form::preset(FormPreset::ProfileMcp, "profile.mcp", PROFILE_MCP);
     form.mcp = Some(state);
+    reauth_field(form, reauth)
+}
+
+/// `profile.sessions`: where the signed-in actor is signed in now (D254), with the
+/// re-authentication field `state.reauth` asks for. There is no submit: both actions are
+/// plain-JSON calls answered by [`SessionsResponse`]. Matches
+/// `fixtures/auth/valid/profile-sessions.json`.
+///
+/// Send it only to renderers on a spec release with D254.
+#[must_use]
+pub fn profile_sessions(state: SessionsState) -> Form {
+    let reauth = state.reauth;
+    let mut form = Form::preset(
+        FormPreset::ProfileSessions,
+        "profile.sessions",
+        PROFILE_SESSIONS,
+    );
+    form.sessions = Some(state);
     reauth_field(form, reauth)
 }
 

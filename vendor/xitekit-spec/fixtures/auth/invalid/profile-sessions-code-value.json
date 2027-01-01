@@ -1,0 +1,41 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/sessions",
+  "fields": [
+    {
+      "inputType": "text",
+      "label": "Code",
+      "name": "code",
+      "type": "text"
+    }
+  ],
+  "id": "profile.sessions",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.sessions",
+  "sessions": {
+    "actions": [
+      "end_others"
+    ],
+    "items": [
+      {
+        "actions": [],
+        "address": "203.0.113.24",
+        "client": {
+          "browser": "Chrome",
+          "device": "desktop",
+          "system": "macOS"
+        },
+        "current": true,
+        "id": "q7Jm2xVb9TnKc4LwRz8YpA",
+        "lastActiveAt": "2027-01-01T12:00:00Z",
+        "place": "Kyiv, Ukraine",
+        "signedInAt": "2027-01-01T08:00:00Z"
+      }
+    ],
+    "reauth": "code"
+  },
+  "values": {
+    "code": "123456"
+  }
+}

@@ -117,6 +117,7 @@ mod scope;
 pub mod search;
 mod security;
 mod session_first;
+pub mod sign_ins;
 mod signed_media;
 pub mod social;
 #[cfg(any(

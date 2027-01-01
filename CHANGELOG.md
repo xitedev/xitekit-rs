@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+On xitekit-spec main (`35fcef4`, D254; version text 1.12.0).
+
+- Added (XIT-600, spec D254): active sign-ins. `xitekit_laravel_rust::sign_ins::SignIns` is a registry of a user's sign-ins beside the sessions: a middleware body that refuses an ended sign-in before the handler runs, the `profile.sessions` form and its two calls (end one, end every other), with re-authentication by password, code or a fresh sign-in of this very browser. Stores: `RedisSignIns` (new feature `sign-ins-redis`) and `MemorySignIns`, or your own `SignInStore`. Ending a sign-in replaces the remember-me token, which the constructor asks for (`RememberMe::rotated_by` or `never`), as it asks who holds an impersonating session. `TwoFactor::sign_ins` takes sign-ins off the list when two-factor or a provider ends the other sessions. Core: `auth::profile_sessions(state)`, `auth::PROFILE_SESSIONS`, `SessionsState`, `SignIn`, `SignInClient`, `SessionsResponse`, `FormPreset::ProfileSessions`.
+- Changed (XIT-600, D253 item 5 as amended by D254): failed current passwords are counted per actor and sign-in with the registry (5 a minute, 20 an hour) and have a ceiling of 60 an hour per actor; without the registry per actor, as before. New `confirm::PasswordAttempts::{of, reserve, passed}` for your own prompts.
+
+### Behaviour to adopt
+
+- Optional: without `SignIns` in the middleware nothing changes. To use it follow "Active sign-ins" in `docs/guide/auth.md`, and send the page only to a renderer on a spec release with D254.
+- Replace `confirm::reserve_password_attempt(&actor)` and `password_attempt_passed(&actor)` in your own prompts with `PasswordAttempts`, or a thief's wrong passwords there still use up the owner's tries.
+
 ## [1.9.2] - 2027-01-01
 
 - Fixed (XIT-597): the D253 messages have Ukrainian lines (`This password is incorrect.`, `Password confirmation required.`), and the `423` message is sent in the request's language like the other refusals. 1.9.1 sent them in English only; its CI test `every_translated_literal_has_a_line` failed.

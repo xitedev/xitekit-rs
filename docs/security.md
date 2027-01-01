@@ -410,6 +410,16 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | `TwoFactor::action` | `current_password` or `code`; `code` for confirm | `twoFactorResponse`, `no-store` | the signed-in actor | plain JSON only; `403` for actions the state does not offer; password re-auth 5/min; a setup is bound to the actor, the session and the actor's latest sign-in (a later sign-in in any session ends it, D155), `409` otherwise; wrong confirm codes count toward the setup's cap and the per-actor throttle (`429` under the lock, a valid code included); a refused action changes nothing; devices revoked and other sessions signed out on confirm, devices revoked on disable |
 | `TwoFactor::guard` | the session, `xk_2fa_remember` | none | the store | a session not bound to the actor's current credentials is signed out (that session only); the remember-me companion is bound to the enrollment and the remember token; a required actor is confined to the settings page |
 
+#### Active sign-ins (D254)
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `SignIns::handle` | the session | none | the store | no entry, an unreadable one or one of another actor ends the session before the handler runs; a store that does not answer fails the request; an ended entry is never written again (create only if absent, update only if present, a marker for handles made from a session id); the `cookie` session driver is refused |
+| `SignIns::form`, `state` | none | the actor's own sign-ins: known product names, the address, times, a random id | the signed-in actor | `form` is `None` for an impersonated session (answer `403`); no session id, handle or user agent; an impersonating session is in its impersonator's list only |
+| `TwoFactor::guard` with the registry | the session | none | the registry | an impersonating session is ended with its impersonator's sign-in, not by a new generation of the impersonated user |
+| `SignIns::action` | an id in the path, `current_password` or `code` | `sessionsResponse`, `no-store` | the signed-in actor | plain JSON only; `403` while impersonated; re-authentication before the id is looked at; the id is looked up among the actor's own, `404` alike for a foreign, unknown or ended one; the remember token is replaced and remembered devices are forgotten |
+| `confirm::PasswordAttempts` | none | none | the actor and the sign-in | 5 a minute and 20 an hour per sign-in, 60 an hour per actor, reserved before the check; the key is a digest of the handle, which a new session id does not change |
+
 #### External providers (D215)
 
 | Entry point | Client input | Data returned | Scope owner | Guard |

@@ -215,7 +215,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D241 | The MCP consent page (`auth.consent`) (XIT-520) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 24 |
 | D242 | MCP access in the profile (`profile.mcp`) (XIT-520) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 23 |
 | D243 | MCP server security profile (XIT-520) | `schema/form.schema.json` | – | – |
-| D244 | Idle-session warning and passive background requests (XIT-550) | `schema/shared-props.schema.json` | `fixtures/access/idle-session` | – |
+| D244 | Idle-session warning and passive background requests (XIT-550) | `schema/form.schema.json`, `schema/shared-props.schema.json` | `fixtures/access/idle-session` | – |
 | D245 | Table export to CSV and XLSX (XIT-557) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json`, `schema/table.schema.json` | `fixtures/access/table-export`, `fixtures/export/csv-cell`, `fixtures/export/filename` | 17 |
 | D246 | Saved table views (XIT-557) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/table.schema.json` | `fixtures/access/table-views` | 17 |
 | D247 | NULLS last, a stable order and opt-in accent folding (XIT-557) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | – | 6 |
@@ -225,3 +225,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D251 | Every command has an icon (XIT-589) | `schema/command.schema.json` | – | – |
 | D252 | A formatting locale and numeric dates (XIT-592) | `schema/dashboard.schema.json`, `schema/shared-props.schema.json` | – | – |
 | D253 | Password confirmation before a protected call (XIT-596) | `schema/form.schema.json`, `schema/shared-props.schema.json` | – | 4 |
+| D254 | Active sign-ins in the profile (`profile.sessions`) (XIT-599) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 11 |

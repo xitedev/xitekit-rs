@@ -63,6 +63,8 @@ regex = { version = "1", optional = true }
 flate2 = { version = "1", optional = true }
 
 [features]
+# `sign_ins::RedisSignIns`: the registry of active sign-ins (D254) beside Redis sessions.
+sign-ins-redis = ["laravel-rust/redis"]
 # `options::ModelOptions`: scoped options sources over a table. The application enables a
 # laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
 model-options = ["laravel-rust/database"]
@@ -110,7 +112,7 @@ laravel-rust = { workspace = true, features = ["database-sqlite"] }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 jsonschema = { version = "0.64", default-features = false }
-tokio = { version = "1", features = ["macros"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 
 [lints]
 workspace = true
@@ -158,6 +160,14 @@ required-features = ["testing"]
 [[test]]
 name = "idle"
 required-features = ["testing"]
+
+[[test]]
+name = "sign_ins"
+required-features = ["testing"]
+
+[[test]]
+name = "sign_ins_redis"
+required-features = ["testing", "sign-ins-redis"]
 
 [[test]]
 name = "confirm"

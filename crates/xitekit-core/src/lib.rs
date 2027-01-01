@@ -92,6 +92,7 @@ mod search;
 mod secret;
 mod selection;
 mod serde_util;
+mod sessions;
 mod shared;
 mod social;
 mod table;

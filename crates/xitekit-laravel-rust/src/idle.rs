@@ -319,6 +319,25 @@ impl IdleTimeout {
             .is_some_and(|last| remaining(last, now, state).is_none_or(|left| left <= 0))
     }
 
+    /// The window.
+    pub(crate) fn window(&self) -> Duration {
+        self.idle
+    }
+
+    /// The answer of an ended sign-in (D254): as the idle end, and never with a remember-me
+    /// cookie left.
+    pub(crate) fn end(
+        &self,
+        session: &Session,
+        client: Client,
+        read_only: bool,
+    ) -> laravel::Result<Response> {
+        Ok(self
+            .sign_out(session, client, read_only)?
+            .without_cookie(REMEMBER_WEB_COOKIE)
+            .without_cookie(REMEMBER_COOKIE))
+    }
+
     fn sign_out(
         &self,
         session: &Session,

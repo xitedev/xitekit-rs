@@ -81,6 +81,9 @@ wire_enum! {
         /// The actor's MCP tokens and connected agents (D242, [`crate::auth::profile_mcp`]).
         /// Send it only to renderers on a spec release with D242.
         ProfileMcp = "profile.mcp",
+        /// Where the actor is signed in now (D254, [`crate::auth::profile_sessions`]). Send it
+        /// only to renderers on a spec release with D254.
+        ProfileSessions = "profile.sessions",
         /// The password confirmation page before a protected call (D253,
         /// [`crate::auth::confirm_password`]). Send it only to renderers on a spec release with
         /// D253; an older one gets the same form without a preset.
@@ -343,6 +346,9 @@ pub struct Form {
     /// D242: the actor's MCP access, only on (and always on) a `profile.mcp` form.
     #[serde(default)]
     pub mcp: Option<crate::auth::McpState>,
+    /// D254: the actor's sign-ins, only on (and always on) a `profile.sessions` form.
+    #[serde(default)]
+    pub sessions: Option<crate::auth::SessionsState>,
     /// D123: wizard steps ([`Form::step`]), in order.
     #[serde(default)]
     pub steps: Option<Vec<FormStep>>,
@@ -459,6 +465,7 @@ impl Form {
             social: None,
             consent: None,
             mcp: None,
+            sessions: None,
             steps: None,
         }
     }
@@ -677,6 +684,8 @@ struct FormWire<'a> {
     consent: Option<&'a crate::auth::ConsentState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp: Option<&'a crate::auth::McpState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sessions: Option<&'a crate::auth::SessionsState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     steps: Option<Vec<FormStep>>,
 }
@@ -925,6 +934,9 @@ impl Form {
         if let Some(problem) = self.mcp_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
+        if let Some(problem) = self.sessions_problem() {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
         if let Some(problem) = self.two_factor_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
@@ -1112,18 +1124,8 @@ impl Form {
     /// on (and always on) a `profile.mcp` form under `/_xk/profile/` whose fields match
     /// `mcp.reauth`.
     fn mcp_problem(&self) -> Option<String> {
-        let has_code = || {
-            self.fields
-                .iter()
-                .any(|field| field.is_visible() && field.name == "code")
-        };
-        let has_password = || {
-            self.fields.iter().any(|field| {
-                field.is_visible()
-                    && field.input_type == Some(crate::InputType::Password)
-                    && field.autocomplete.as_deref() == Some("current-password")
-            })
-        };
+        let has_code = || self.has_code_field();
+        let has_password = || self.has_current_password_field();
         let consent_page = self.preset == Some(FormPreset::AuthConsent);
         match (&self.consent, consent_page) {
             (Some(_), false) => {
@@ -1182,6 +1184,56 @@ impl Form {
             }
             (None, false) => None,
         }
+    }
+
+    fn has_code_field(&self) -> bool {
+        self.fields
+            .iter()
+            .any(|field| field.is_visible() && field.name == "code")
+    }
+
+    fn has_current_password_field(&self) -> bool {
+        self.fields.iter().any(|field| {
+            field.is_visible()
+                && field.input_type == Some(crate::InputType::Password)
+                && field.autocomplete.as_deref() == Some("current-password")
+        })
+    }
+
+    /// D254: `sessions` only on (and always on) a `profile.sessions` form under
+    /// `/_xk/profile/` that carries the field `sessions.reauth` names and not the other kind.
+    fn sessions_problem(&self) -> Option<String> {
+        let page = self.preset == Some(FormPreset::ProfileSessions);
+        let state = match (&self.sessions, page) {
+            (None, false) => return None,
+            (Some(_), false) => {
+                return Some(
+                    "`sessions` is only allowed on a `profile.sessions` form (D254)".into(),
+                );
+            }
+            (None, true) => {
+                return Some("a `profile.sessions` form needs `sessions` (D254)".into());
+            }
+            (Some(state), true) => state,
+        };
+        if let Some(problem) = state.problem() {
+            return Some(problem);
+        }
+        if !is_profile_endpoint(&self.endpoint) {
+            return Some(format!(
+                "the endpoint `{}` of a `profile.sessions` form is not under `/_xk/profile/` (D254)",
+                self.endpoint.escape_debug()
+            ));
+        }
+        let code = state.reauth == crate::auth::McpReauth::Code;
+        let password = state.reauth == crate::auth::McpReauth::Password;
+        (self.has_code_field() != code || self.has_current_password_field() != password).then(
+            || {
+                "a `profile.sessions` form carries the re-authentication field `sessions.reauth` \
+                 names and not the other kind (D254)"
+                    .into()
+            },
+        )
     }
 
     /// D109 (`authIdentifierProblems`): an `auth.*` form names the account one way. `phone` is a
@@ -1321,6 +1373,7 @@ impl Form {
                     | FormPreset::ProfileSocial
                     | FormPreset::AuthConsent
                     | FormPreset::ProfileMcp
+                    | FormPreset::ProfileSessions
             )
         )
     }
@@ -1602,6 +1655,7 @@ impl std::fmt::Debug for Form {
             .field("social", &self.social)
             .field("consent", &self.consent)
             .field("mcp", &self.mcp)
+            .field("sessions", &self.sessions)
             .finish()
     }
 }
@@ -1747,6 +1801,7 @@ impl Serialize for Form {
             social: self.social.as_ref(),
             consent: self.consent.as_ref(),
             mcp: self.mcp.as_ref(),
+            sessions: self.sessions.as_ref(),
             steps,
         }
         .serialize(serializer)

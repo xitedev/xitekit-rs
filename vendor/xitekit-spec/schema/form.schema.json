@@ -346,6 +346,37 @@
           ]
         }
       }
+    },
+    {
+      "description": "D254: `sessions` only on, and always on, a `profile.sessions` preset form, whose endpoint is under `/_xk/profile/`.",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "profile.sessions"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "sessions"
+          ]
+        }
+      }
     }
   ],
   "properties": {
@@ -372,6 +403,9 @@
     },
     "mcp": {
       "$ref": "#/$defs/mcpState"
+    },
+    "sessions": {
+      "$ref": "#/$defs/sessionsState"
     }
   },
   "unevaluatedProperties": false,
@@ -477,7 +511,7 @@
     },
     "preset": {
       "title": "FormPreset",
-      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109). `profile.social` lists the actor's sign-in providers and links or unlinks them (D215). `auth.consent` is the page where a signed-in actor approves an AI agent's connection to the application's MCP server (D241); `profile.mcp` manages the actor's MCP tokens and connected agents (D242). `auth.confirm` asks a signed-in actor for the current password before a protected action (D253).",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109). `profile.social` lists the actor's sign-in providers and links or unlinks them (D215). `auth.consent` is the page where a signed-in actor approves an AI agent's connection to the application's MCP server (D241); `profile.mcp` manages the actor's MCP tokens and connected agents (D242). `auth.confirm` asks a signed-in actor for the current password before a protected action (D253). `profile.sessions` lists where the actor is signed in now and ends those sign-ins (D254).",
       "enum": [
         "auth.login",
         "auth.register",
@@ -492,12 +526,13 @@
         "profile.social",
         "auth.consent",
         "profile.mcp",
-        "auth.confirm"
+        "auth.confirm",
+        "profile.sessions"
       ]
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76), on `profile.social`, answered by `auth.schema.json#/$defs/socialResponse` (D215), on `auth.consent`, answered by `auth.schema.json#/$defs/consentResponse` (D241), and on `profile.mcp`, answered by `auth.schema.json#/$defs/mcpResponse` (D242); `auth.confirm` answers a JSON client `204` (D253). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76), `profile.social` (D215) an `auth.consent` that re-authenticates (D241) and the password of `auth.confirm` (D253): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109; `password` on `auth.confirm`, D253) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76), on `profile.social`, answered by `auth.schema.json#/$defs/socialResponse` (D215), on `auth.consent`, answered by `auth.schema.json#/$defs/consentResponse` (D241), on `profile.mcp`, answered by `auth.schema.json#/$defs/mcpResponse` (D242), and on `profile.sessions`, answered by `auth.schema.json#/$defs/sessionsResponse` (D254); `auth.confirm` answers a JSON client `204` (D253). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76), `profile.social` (D215) an `auth.consent` that re-authenticates (D241) and the password of `auth.confirm` (D253): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109; `password` on `auth.confirm`, D253) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
       "type": "object",
       "properties": {
         "mode": {
@@ -1563,6 +1598,144 @@
             "password",
             "signin"
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "signInClient": {
+      "title": "SignInClient",
+      "description": "D254: the browser of a sign-in, reduced by the server to names it knows. Never the user agent string, a version or a model; an unknown browser or system is absent. A hint, never used for a decision.",
+      "type": "object",
+      "required": [
+        "device"
+      ],
+      "properties": {
+        "browser": {
+          "description": "Product name, such as `Chrome` or `Samsung Internet`. Not translated.",
+          "type": "string",
+          "maxLength": 30,
+          "pattern": "^[A-Za-z]+(?: [A-Za-z]+){0,2}$"
+        },
+        "system": {
+          "description": "Product name, such as `Windows` or `iOS`. Not translated.",
+          "type": "string",
+          "maxLength": 30,
+          "pattern": "^[A-Za-z]+(?: [A-Za-z]+){0,2}$"
+        },
+        "device": {
+          "enum": [
+            "desktop",
+            "phone",
+            "tablet",
+            "unknown"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "signIn": {
+      "title": "SignIn",
+      "description": "D254: one place where the actor is signed in now. `id` names it in this list only: it is random, is neither the session id nor a part or hash of one, and lets nobody in.",
+      "type": "object",
+      "required": [
+        "id",
+        "current",
+        "client",
+        "lastActiveAt",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "description": "A random name of at least 128 bits. At most 36 characters, so a 40-character session id does not fit.",
+          "type": "string",
+          "minLength": 22,
+          "maxLength": 36,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "current": {
+          "description": "True on the sign-in this page was loaded with; exactly one item, the first.",
+          "type": "boolean"
+        },
+        "client": {
+          "$ref": "#/$defs/signInClient"
+        },
+        "address": {
+          "description": "The last IP address as the server sees the client, in text form. Absent where the server knows only its proxy's.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 45,
+          "pattern": "^(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[0-9a-f:]*:[0-9a-f:.]*)$"
+        },
+        "place": {
+          "description": "Where the address is, as the application words it, such as `Kyiv, Ukraine`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*\\S[^\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+        },
+        "signedInAt": {
+          "description": "Absent when the server does not know it: a sign-in from before it kept the list.",
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "lastActiveAt": {
+          "description": "The last request that was the actor's activity; background requests do not count (D244 item 5).",
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "actions": {
+          "description": "`end` on every item but the current one, which offers nothing: signing out here is the menu's sign-out.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "const": "end"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionsState": {
+      "title": "SessionsState",
+      "description": "D254: where the actor is signed in now, on a `profile.sessions` form. Every action is a plain-JSON `POST` with `X-Xitekit: 1` and CSRF and the re-authentication field in `values`: `{endpoint}/{id}/end` ends one sign-in and `{endpoint}/end-others` every one but this. Answers: `auth.schema.json#/$defs/sessionsResponse`, always `Cache-Control: no-store`.",
+      "type": "object",
+      "required": [
+        "reauth",
+        "items",
+        "actions"
+      ],
+      "properties": {
+        "reauth": {
+          "description": "How both actions re-authenticate: `code` (the form carries a `code` field), `password` (a current-password input) or `signin` (the actor proved who they are in this very sign-in within the last 5 minutes, never by a remember-me cookie; no field).",
+          "enum": [
+            "code",
+            "password",
+            "signin"
+          ]
+        },
+        "items": {
+          "description": "The current one first, then by last activity, the newest first.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/signIn"
+          }
+        },
+        "more": {
+          "description": "How many sign-ins the 50 items leave out; absent when none.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "accessHref": {
+          "description": "The page where the actor manages tokens and connected agents, which these actions do not end; absent when there is none.",
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "actions": {
+          "description": "Always `end_others`: a sign-in may be alive and in no list yet.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "const": "end_others"
+          }
         }
       },
       "additionalProperties": false
