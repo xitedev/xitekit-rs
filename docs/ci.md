@@ -135,6 +135,8 @@ workflow.
 
 ## Release workflow
 
+A tag on a commit whose message says `[skip ci]` starts nothing (`docs/release.md`, step 7.3).
+
 `.github/workflows/release.yml` publishes `xitekit-core`, `xitekit-mcp`, `xitekit-laravel-rust` and the facade
 `xitekit` to crates.io
 by trusted publishing (`docs/release.md`, "Automated publishing"). It runs when a `v[0-9]*` tag
