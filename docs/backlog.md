@@ -229,6 +229,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-165 | laravel-rust 0.7 (0.6 skipped): dependency range, docs and canary; the demo checks passwords itself because `Auth::validate` now throttles logins (gap 25); release 1.9.0 | P1 | laravel-rust 0.7 | XIT-595 |
 | RS-166 | Active sign-ins in the profile (D254): the registry `SignIns` with its Redis and memory stores, `profile.sessions` state and calls, failed passwords counted per actor and sign-in, demo page; brief below | P1 | spec D254 | XIT-600 |
 | RS-167 | Remembered browsers (D255): one token per browser in the registry of sign-ins, rotation with reuse detection, every end of it, sign-out without a session; brief below | P1 | RS-166 | XIT-603 |
+| RS-168 | Confirmation of a new browser (D256): a mailed one-time code for actors without two-factor, trusted browsers, the operator's pass; brief below | P1 | RS-167 | XIT-606 |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
@@ -1541,3 +1542,28 @@ and ends it. Off unless the application turns it on.
 The denial tests are the list of XIT-602 in the spec's backlog: `tests/remembered_browsers.rs`, and two servers over one
 Redis in `tests/sign_ins_redis.rs`. Order of every end: the marker under the name first, then the sign-in of the record, then
 the record; a return writes its sign-in and looks for the marker after it.
+
+## RS-168 — Confirmation of a new browser (XIT-606)
+
+> **Status:** Done, unreleased. The contract is spec D256; the guide is `docs/guide/auth.md`, "Confirmation of a new browser".
+
+### Problem
+
+Whoever learns the password of an actor without two-factor signs in from anywhere, and the actor never hears of it.
+
+### Goal
+
+A sign-in from a browser the actor has not confirmed needs a one-time code sent to their verified address. Off unless the
+application turns it on, and nobody is locked out by it.
+
+### Scope
+
+- `new_browser::{NewBrowser, NewBrowserAccounts}`: attempt, code, mail limits, tries and lock (those of D76, counted apart),
+  trusted browsers in the registry of RS-166, the operator's pass, what a completed reset lifts.
+- `TwoFactor::{new_browser, confirm_browser, sign_in_after_code}`. An actor with two-factor never meets the step.
+- Side: all general. The application's: the accounts, the mail, the audit, the console command, its other paths that a
+  password opens.
+
+### Security
+
+The denial tests are the list of XIT-605 in the spec's backlog: `tests/new_browser.rs`.

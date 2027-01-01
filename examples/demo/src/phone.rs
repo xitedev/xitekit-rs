@@ -296,7 +296,7 @@ pub async fn verify(auth: Auth<User>, mut request: Request) -> laravel::Result<R
     };
     let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
     flows
-        .sign_in(&request, &auth, &user, false, "/dashboard")
+        .sign_in_after_code(&request, &auth, &user, false, "/dashboard")
         .await
 }
 

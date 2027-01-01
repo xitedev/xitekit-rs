@@ -22,6 +22,9 @@ use tokio::sync::{Barrier, Notify};
 use xitekit_core::SharedProps;
 use xitekit_laravel_rust::IdleTimeout;
 use xitekit_laravel_rust::confirm;
+use xitekit_laravel_rust::new_browser::{
+    BrowserCode, NewBrowser, NewBrowserAccounts, NewBrowserEvent,
+};
 use xitekit_laravel_rust::sign_ins::{
     MemorySignIns, RememberMe, Remembered, SignInStore, SignIns, StoreFuture,
 };
@@ -100,6 +103,21 @@ pub struct World {
     instead: Mutex<HashMap<String, String>>,
     meeting: Mutex<Option<(Arc<Barrier>, usize)>>,
     no_idle: AtomicBool,
+    /// The step of D256 is on.
+    asks: AtomicBool,
+    pub refuses: AtomicBool,
+    pub unverified: AtomicBool,
+    pub mail_fails: AtomicBool,
+    mails: Mutex<Vec<Mail>>,
+    told: Mutex<Vec<NewBrowserEvent>>,
+}
+
+/// A mail with the code of a new browser.
+#[derive(Clone)]
+pub struct Mail {
+    pub to: String,
+    pub code: String,
+    pub browser: Option<String>,
 }
 
 impl World {
@@ -132,6 +150,16 @@ impl World {
 
     pub fn idle_forgets(&self, on: bool) {
         self.idle_forgets.store(on, Ordering::SeqCst);
+    }
+
+    /// The mails so far.
+    pub fn mails(&self) -> Vec<Mail> {
+        self.mails.lock().unwrap().clone()
+    }
+
+    /// What the step of a new browser told so far.
+    pub fn told(&self) -> Vec<NewBrowserEvent> {
+        self.told.lock().unwrap().clone()
     }
 
     /// Another kind of account, whose ids are the same.
@@ -488,6 +516,43 @@ impl TwoFactorStore<User> for Factors {
 
 type Flows = TwoFactor<User, Factors>;
 
+impl NewBrowserAccounts<User> for Factors {
+    async fn user(&self, id: &i64) -> laravel::Result<Option<User>> {
+        let blocked = *id == 1 && self.0.blocked.load(Ordering::SeqCst);
+        Ok(Users(Arc::clone(&self.0)).get(*id).filter(|_| !blocked))
+    }
+
+    async fn enrolled(&self, user: &User) -> laravel::Result<bool> {
+        Ok(self.enrollment(user).await?.is_some())
+    }
+
+    async fn verified_address(&self, user: &User) -> laravel::Result<Option<String>> {
+        let verified = !self.0.unverified.load(Ordering::SeqCst);
+        Ok(verified.then(|| format!("user{}@example.test", user.id)))
+    }
+
+    async fn send(&self, mail: BrowserCode<User>) -> laravel::Result<()> {
+        if self.0.mail_fails.load(Ordering::SeqCst) {
+            return Err(laravel::Error::msg(format!(
+                "no mail to {} with {}",
+                mail.address, mail.code
+            )));
+        }
+        tracing::info!(?mail, "sent");
+        self.0.mails.lock().unwrap().push(Mail {
+            to: mail.address,
+            code: mail.code,
+            browser: mail.client.browser,
+        });
+        Ok(())
+    }
+
+    async fn on_event(&self, _: &User, event: NewBrowserEvent) -> laravel::Result<()> {
+        self.0.told.lock().unwrap().push(event);
+        Ok(())
+    }
+}
+
 struct Shares;
 
 impl inertia::Middleware for Shares {
@@ -576,6 +641,26 @@ async fn log_in(
         .await
 }
 
+/// A sign-in that checks the password, as an application's does.
+async fn password_login(
+    auth: Auth<User>,
+    users: Inject<Users>,
+    flows: Inject<Flows>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let query = request.uri().query().unwrap_or("").to_owned();
+    let (id, password) = query.split_once('.').expect("an id and a password");
+    let user = users.get(id.parse().unwrap_or(0));
+    let right = match user.as_ref().and_then(|user| user.hash.as_ref()) {
+        Some(hash) => laravel::hash::check(password, hash).await,
+        None => false,
+    };
+    match user.filter(|_| right) {
+        Some(user) => flows.sign_in(&request, &auth, &user, false, "/home").await,
+        None => Err(laravel::abort_with(422, "These credentials do not match.")),
+    }
+}
+
 /// Who the request is signed in as; counts that it ran.
 async fn home(auth: Auth<User>, users: Inject<Users>) -> laravel::Result<Response> {
     let Some(user) = auth.user().await? else {
@@ -629,7 +714,96 @@ struct ConfirmInput {
     password: Password,
 }
 
+fn new_browser_routes(route: &mut Router) {
+    route.get(
+        "/login/browser",
+        async |step: Inject<NewBrowser<User>>, request: Request| -> laravel::Result<Response> {
+            Ok(match step.page(&request).await? {
+                Ok(form) => Json(serde_json::to_value(form)?).into_response(),
+                Err(answer) => answer,
+            })
+        },
+    );
+    route
+        .post(
+            "/_xk/auth/browser",
+            async |auth: Auth<User>,
+                   flows: Inject<Flows>,
+                   mut request: Request|
+                   -> laravel::Result<Response> {
+                flows.confirm_browser(&mut request, &auth).await
+            },
+        )
+        .middleware(xitekit_laravel_rust::PageForm::new("/login/browser"));
+    route.post(
+        "/_xk/auth/browser/resend",
+        async |step: Inject<NewBrowser<User>>, request: Request| -> laravel::Result<Response> {
+            step.resend(&request).await
+        },
+    );
+    // The step without two-factor.
+    route.post(
+        "/plain/login",
+        async |auth: Auth<User>,
+               users: Inject<Users>,
+               step: Inject<NewBrowser<User>>,
+               request: Request|
+               -> laravel::Result<Response> {
+            let user = users.get(1).expect("a user");
+            step.sign_in(&request, &auth, &user, true, "/home").await
+        },
+    );
+    route.post(
+        "/plain/phone-login",
+        async |auth: Auth<User>,
+               users: Inject<Users>,
+               step: Inject<NewBrowser<User>>,
+               request: Request|
+               -> laravel::Result<Response> {
+            let user = users.get(1).expect("a user");
+            step.sign_in_after_code(&request, &auth, &user, false, "/home")
+                .await
+        },
+    );
+    route.post(
+        "/plain/browser",
+        async |auth: Auth<User>,
+               step: Inject<NewBrowser<User>>,
+               mut request: Request|
+               -> laravel::Result<Response> { step.submit(&mut request, &auth).await },
+    );
+    route.get(
+        "/session-id",
+        async |request: Request| -> laravel::Result<String> {
+            Ok(request.session()?.id().to_string())
+        },
+    );
+    route.post(
+        "/want",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            let page = format!("{}/wanted", request.origin());
+            request.session()?.put("url.intended", page);
+            Ok(ok())
+        },
+    );
+    route.post("/password-login", password_login);
+    route.post(
+        "/phone-login",
+        async |auth: Auth<User>,
+               users: Inject<Users>,
+               flows: Inject<Flows>,
+               request: Request|
+               -> laravel::Result<Response> {
+            let user = users.get(1).expect("a user");
+            flows
+                .sign_in_after_code(&request, &auth, &user, false, "/home")
+                .await
+        },
+    );
+}
+
 fn routes(route: &mut Router) {
+    new_browser_routes(route);
     route.post("/login", log_in);
     for page in ["/login", "/reset-password/abc", "/two-factor"] {
         route.get(page, async || ok());
@@ -832,6 +1006,19 @@ impl App {
         Self::remembering_with(30, false).await
     }
 
+    /// With remembered browsers and the confirmation of a new one.
+    pub async fn asking() -> Self {
+        let world = Arc::new(World::default());
+        world.remember_for(30);
+        Self::asking_in(&world).await
+    }
+
+    pub async fn asking_in(world: &Arc<World>) -> Self {
+        world.asks.store(true, Ordering::SeqCst);
+        let store = TestStore(Arc::clone(world));
+        Self::on(world, store, &[("SESSION_DRIVER", "memory")]).await
+    }
+
     pub async fn remembering_with(days: usize, idle_forgets: bool) -> Self {
         let world = Arc::new(World::default());
         world.remember_for(days);
@@ -854,6 +1041,10 @@ impl App {
     }
 
     /// Another application changes the password of user `id`.
+    pub fn user(&self, id: i64) -> User {
+        Users(Arc::clone(&self.world)).get(id).expect("a user")
+    }
+
     pub async fn set_password(&self, id: i64, password: &str) {
         let hash = self
             .http
@@ -1015,20 +1206,35 @@ fn application(world: &Arc<World>, store: impl SignInStore, envs: &[(&str, &str)
         .chain(envs)
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
+    let mut step = NewBrowser::new(
+        Factors(Arc::clone(world)),
+        sign_ins.clone(),
+        "/login",
+        "/login/browser",
+    );
+    if world.refuses.load(Ordering::SeqCst) {
+        step = step.refuse_unverified();
+    }
+    let asks = world.asks.load(Ordering::SeqCst);
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs(envs)
         .with_services(move |app| {
             app.instance(Users(Arc::clone(&users)));
-            app.instance(
-                Flows::new(
-                    Factors(Arc::clone(&factors)),
-                    "/login",
-                    "/two-factor",
-                    "/profile/two-factor",
-                )
-                .sign_ins(sign_ins.clone()),
+            let mut flows = Flows::new(
+                Factors(Arc::clone(&factors)),
+                "/login",
+                "/two-factor",
+                "/profile/two-factor",
             );
+            flows = if asks {
+                // It brings the registry along.
+                flows.new_browser(step.clone())
+            } else {
+                flows.sign_ins(sign_ins.clone())
+            };
+            app.instance(flows);
+            app.instance(step.clone());
             app.instance(sign_ins.clone());
         })
         .with_auth(|auth, _| {
@@ -1036,6 +1242,7 @@ fn application(world: &Arc<World>, store: impl SignInStore, envs: &[(&str, &str)
         })
         .with_errors(|errors, _| {
             xitekit_laravel_rust::csrf_errors(errors);
+            xitekit_laravel_rust::page_form_errors(errors);
             xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
@@ -1090,6 +1297,15 @@ impl Browser {
     /// Only the remember-me cookies are left.
     pub fn forget_session(&mut self) {
         self.jar.retain(|name, _| name.contains("remember"));
+    }
+
+    /// Only the cookie of a trusted browser is left.
+    pub fn only_trusted(&mut self) {
+        self.jar.retain(|name, _| name.contains("xk_trusted"));
+    }
+
+    pub fn is_trusted(&self) -> bool {
+        self.jar.keys().any(|name| name.contains("xk_trusted"))
     }
 
     /// Only the cookie of a remembered browser is left.

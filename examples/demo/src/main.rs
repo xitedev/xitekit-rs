@@ -116,6 +116,9 @@ pub struct DemoOptions {
     /// of D225 and D226.
     #[cfg(test)]
     pub csrf_except: Option<&'static str>,
+    /// Ask for a mailed code in a new browser (D256); the codes are read by the test.
+    #[cfg(test)]
+    pub new_browser: bool,
     /// A control of D227: a cross-site code request sends a code before CSRF refuses it.
     #[cfg(test)]
     pub sends_before_csrf: bool,
@@ -166,6 +169,8 @@ impl Default for DemoOptions {
             #[cfg(test)]
             csrf_except: None,
             #[cfg(test)]
+            new_browser: false,
+            #[cfg(test)]
             sends_before_csrf: false,
             #[cfg(test)]
             code_page_unrequested: false,
@@ -211,6 +216,8 @@ impl DemoOptions {
             keeps_two_factor_failures: false,
             #[cfg(test)]
             csrf_except: None,
+            #[cfg(test)]
+            new_browser: false,
             #[cfg(test)]
             sends_before_csrf: false,
             #[cfg(test)]
@@ -613,7 +620,16 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             let sign_ins = sign_ins::registry();
             app.instance(sign_ins.clone());
             // Turning two-factor on or linking a provider ends the other sign-ins in the list too.
+            #[cfg(test)]
+            let step = options
+                .new_browser
+                .then(|| tests_social::new_browser(sign_ins.clone()));
             let flows = flows.sign_ins(sign_ins);
+            #[cfg(test)]
+            let flows = match step {
+                Some(step) => flows.new_browser(step),
+                None => flows,
+            };
             let flows = match options.device_cookie {
                 Some(name) => flows.device_cookie(name),
                 None => flows,

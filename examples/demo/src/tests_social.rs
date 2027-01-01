@@ -7,13 +7,15 @@ use laravel::auth::UserProvider as _;
 use laravel::auth::social::{self, SocialFake};
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use serde_json::{Value, json};
+use xitekit_laravel_rust::new_browser::{BrowserCode, NewBrowser, NewBrowserAccounts};
+use xitekit_laravel_rust::sign_ins::SignIns;
 use xitekit_laravel_rust::social::{PROVIDER_FAILED, RefusalReason, SocialEvent};
 use xitekit_laravel_rust::testing::inertia_visit;
 use xitekit_laravel_rust::two_factor::{Totp, TotpSecret};
 
 use crate::social::{SETTINGS_PAGE, Social};
 use crate::tests::support;
-use crate::users::DEMO_PASSWORD;
+use crate::users::{DEMO_PASSWORD, DemoUsers, User};
 
 pub(crate) const VIEWER: &str = "viewer@example.test";
 const CLIENT: &str = "demo-client.apps.example.test";
@@ -217,6 +219,57 @@ async fn a_linked_identity_signs_in_through_the_second_step() {
             provider: "google".into()
         }
     )));
+}
+
+/// A step for the demo's accounts whose mails go nowhere.
+pub(crate) fn new_browser(sign_ins: SignIns<User>) -> NewBrowser<User> {
+    struct Accounts;
+    impl NewBrowserAccounts<User> for Accounts {
+        async fn user(&self, id: &i64) -> laravel::Result<Option<User>> {
+            let users = laravel::container::resolve::<DemoUsers>().await?;
+            users.find(id).await
+        }
+
+        async fn enrolled(&self, _: &User) -> laravel::Result<bool> {
+            Ok(false)
+        }
+
+        async fn verified_address(&self, user: &User) -> laravel::Result<Option<String>> {
+            Ok(Some(user.email.clone()))
+        }
+
+        async fn send(&self, _: BrowserCode<User>) -> laravel::Result<()> {
+            Ok(())
+        }
+    }
+    NewBrowser::new(Accounts, sign_ins, "/login", "/login/browser")
+}
+
+/// D256 item 1: a provider's yes is a first factor like a password.
+#[laravel::test]
+async fn a_new_browser_is_asked_for_a_code_after_the_provider_too() {
+    let app = crate::app_with(Some(crate::DemoOptions {
+        new_browser: true,
+        ..Default::default()
+    }))
+    .for_testing(env!("CARGO_MANIFEST_DIR"))
+    .with_envs([
+        ("APP_DEBUG", "false"),
+        ("GOOGLE_CLIENT_ID", CLIENT),
+        ("GOOGLE_CLIENT_SECRET", "synthetic-secret"),
+    ])
+    .create();
+    seed(&app, 2, SUBJECT).await;
+    let _social = google(&app, SUBJECT, claims(SUBJECT)).await;
+    let mut browser = Browser::default();
+    let callback = round_trip(&app, &mut browser).await;
+    assert_eq!(location(callback), "/login/browser");
+    assert!(!signed_in(&app, &mut browser).await);
+    let events = events(&app).await;
+    let opened = SocialEvent::NewBrowserOpened {
+        provider: "google".into(),
+    };
+    assert_eq!(events, [(Some(2), opened)]);
 }
 
 #[laravel::test]

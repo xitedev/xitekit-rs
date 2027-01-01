@@ -105,6 +105,7 @@ mod locked;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 mod media;
+pub mod new_browser;
 #[cfg(feature = "model-options")]
 pub mod options;
 mod palette;

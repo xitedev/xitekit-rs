@@ -12,6 +12,7 @@ mod agent;
 mod redis;
 mod remembered;
 mod store;
+mod trusted;
 
 use std::future::Future;
 use std::net::IpAddr;
@@ -850,6 +851,9 @@ impl<U: Authenticatable> SignIns<U> {
                 {
                     return Ok(Kept::Ended);
                 }
+                if !impersonated {
+                    self.link_trusted(session, &owner, &handle).await?;
+                }
                 // Signed in again within the same session.
                 Ok(match ticked {
                     Some(remember) if !impersonated => Kept::Cookie(
@@ -896,6 +900,8 @@ impl<U: Authenticatable> SignIns<U> {
                             .0
                     }
                 };
+                let owner = self.owner_key(&user)?;
+                self.link_trusted(session, &owner, &handle).await?;
                 Ok(Kept::Cookie(
                     self.start_browser(
                         session,
@@ -1025,7 +1031,7 @@ impl<U: Authenticatable> SignIns<U> {
         if changed {
             // A new password: this browser stays, every other sign-in is over.
             let ended = self
-                .end_all_but(&before.owner, &handle, before.browser.as_deref())
+                .end_all_but(&before.owner, &handle, before.browser.as_deref(), None)
                 .await?;
             if !ended.is_empty() {
                 self.report(user, true, ended).await;
@@ -1103,13 +1109,15 @@ impl<U: Authenticatable> SignIns<U> {
     }
 
     /// End every sign-in and remembered browser of `owner` but the sign-in `keep` and the
-    /// browser `browser`.
+    /// browser `browser`, and the trust of every browser but the one of the item `item`.
     async fn end_all_but(
         &self,
         owner: &str,
         keep: &str,
         browser: Option<&str>,
+        item: Option<&str>,
     ) -> laravel::Result<Vec<EndedSignIn>> {
+        self.forget_trusted(owner, item).await?;
         // A browser and its live sign-in are one: none is left of it for the loop below.
         let mut ended = self.forget_all(owner, browser, Some(keep)).await?;
         for handle in self.0.store.handles(owner).await? {
@@ -1135,6 +1143,8 @@ impl<U: Authenticatable> SignIns<U> {
 
     /// For [`TwoFactor`]: every sign-in of `user` but this session's is over.
     pub(crate) async fn others_ended(&self, request: &Request, user: &U) -> laravel::Result<()> {
+        // Two-factor turned on, or a provider linked or unlinked.
+        crate::new_browser::end_steps(&self.owner_key(user)?).await?;
         let session = request.session()?;
         let Some(user_id) = user_id(session) else {
             return Ok(());
@@ -1145,7 +1155,7 @@ impl<U: Authenticatable> SignIns<U> {
         }
         let handle = session.get::<String>(HANDLE_KEY).unwrap_or_default();
         self.0.store.close_unlisted(&owner, closed_ttl()).await?;
-        let ended = self.end_all_but(&owner, &handle, None).await?;
+        let ended = self.end_all_but(&owner, &handle, None, None).await?;
         if !ended.is_empty() {
             self.report(user, true, ended).await;
         }
@@ -1441,6 +1451,7 @@ impl<U: Authenticatable> SignIns<U> {
         };
         let fresh = self.rotate_remember(request, auth, user).await?;
         let finish = second_factor.end_one(request, user, &fresh).await?;
+        self.forget_trusted_item(&current.owner, id).await?;
         for (_, name) in &browsers {
             self.forget(&current.owner, name, None).await?;
         }
@@ -1468,7 +1479,12 @@ impl<U: Authenticatable> SignIns<U> {
         let fresh = self.rotate_remember(request, auth, user).await?;
         let finish = second_factor.end_others(request, &fresh).await?;
         let sign_ins = self
-            .end_all_but(&current.owner, handle, current.browser.as_deref())
+            .end_all_but(
+                &current.owner,
+                handle,
+                current.browser.as_deref(),
+                Some(&current.id),
+            )
             .await?;
         self.report(user, true, sign_ins).await;
         Ok(finish(ended()))

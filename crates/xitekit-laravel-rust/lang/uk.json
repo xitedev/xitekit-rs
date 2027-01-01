@@ -87,6 +87,7 @@
     "This :provider account is connected to another user.": "Цей акаунт :provider уже під'єднано до іншого користувача.",
     "This action is unauthorized.": "Немає доступу до цієї дії.",
     "This authorization request has expired. Start again in the app.": "Час запиту на доступ минув. Почніть знову в застосунку.",
+    "This code is invalid or has expired. Ask for a new one.": "Цей код недійсний або застарів. Попросіть новий.",
     "This code is invalid or has expired.": "Код невірний або застарів.",
     "This connection is older than the level allows.": "Це з'єднання старіше, ніж дозволяє рівень доступу.",
     "This file is not one of the field's files.": "Цього файлу немає серед файлів поля.",

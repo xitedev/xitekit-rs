@@ -242,6 +242,9 @@ these:
   (`examples/demo/src/two_factor.rs`).
 - Phone accounts: `xitekit_laravel_rust::phone::PhoneAuth` with your `PhoneAccounts` and
   `OtpSender` (`examples/demo/src/phone.rs`); wrap the routes in `phone::NoStore`.
+- A new browser (D256, optional): `TwoFactor::new_browser(NewBrowser::new(..))`; then every path
+  a password or a provider opens goes through `TwoFactor::sign_in`, a phone code through
+  `sign_in_after_code`, and a completed reset calls `NewBrowser::reset_completed`.
 - Every sign-in path (password, second factor, phone code, invitation, impersonation) ends
   in `signed_in(&request, target)`, which renews the per-login secret (section 5).
 - Idle sign-out: `IdleTimeout` after the Inertia middleware; list polled URLs in

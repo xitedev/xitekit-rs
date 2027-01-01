@@ -22,8 +22,8 @@
 //!
 //! # No bypass
 //!
-//! Every path that signs an actor in goes through [`TwoFactor::sign_in`] (or ends at the login
-//! page): password login, sign-in through an external provider (`crate::social`, D215),
+//! Every path that signs an actor in goes through [`TwoFactor::sign_in`] (after a one-time code to
+//! a phone [`TwoFactor::sign_in_after_code`]; or it ends at the login page): password login, sign-in through an external provider (`crate::social`, D215),
 //! password reset, invitation acceptance, registration, email verification. A remember-me cookie is issued only after the challenge passed. The guard
 //! signs out a session of an enrolled actor that was not opened by `sign_in` under the current
 //! enrollment (a bare `auth.login`, a session from before `confirm`, a remember-me cookie from
@@ -419,6 +419,16 @@ impl std::fmt::Debug for RecoveryCodes {
 /// byte.
 const RECOVERY_ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
 
+/// `length` characters of [`RECOVERY_ALPHABET`] from the system's CSPRNG: 5 bits each.
+pub(crate) fn random_characters(length: usize) -> laravel::Result<String> {
+    let mut bytes = vec![0u8; length];
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("no random bytes"))?;
+    Ok(bytes
+        .iter()
+        .map(|byte| char::from(RECOVERY_ALPHABET[usize::from(byte & 31)]))
+        .collect())
+}
+
 impl RecoveryCodes {
     /// [`RECOVERY_CODES`] codes for `actor` (see [`actor_key`]).
     ///
@@ -428,12 +438,7 @@ impl RecoveryCodes {
     pub fn generate(actor: &str) -> laravel::Result<Self> {
         let mut codes: Vec<String> = Vec::with_capacity(RECOVERY_CODES);
         while codes.len() < RECOVERY_CODES {
-            let mut bytes = [0u8; 10];
-            getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("no random bytes"))?;
-            let chars: String = bytes
-                .iter()
-                .map(|byte| char::from(RECOVERY_ALPHABET[usize::from(byte & 31)]))
-                .collect();
+            let chars = random_characters(10)?;
             let code = format!("{}-{}", &chars[..5], &chars[5..]);
             if !codes.contains(&code)
                 && xitekit_core::auth::recovery_codes_problem(&[
@@ -826,6 +831,7 @@ pub struct TwoFactor<U, S> {
     limits: TwoFactorLimits,
     device_cookie: String,
     sign_ins: Option<crate::sign_ins::SignIns<U>>,
+    new_browser: Option<crate::new_browser::NewBrowser<U>>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -890,6 +896,7 @@ where
             limits: TwoFactorLimits::default(),
             device_cookie: DEVICE_COOKIE.to_owned(),
             sign_ins: None,
+            new_browser: None,
             user: PhantomData,
         }
     }
@@ -969,10 +976,39 @@ where
     /// other sessions (two-factor turned on, a provider linked or unlinked,
     /// [`end_other_sessions`](Self::end_other_sessions)), the registry ends them too, so none
     /// stays in the list.
+    ///
+    /// # Panics
+    ///
+    /// When [`new_browser`](Self::new_browser) is built over another registry: it is
+    /// configuration.
     #[must_use]
+    #[track_caller]
     pub fn sign_ins(mut self, sign_ins: crate::sign_ins::SignIns<U>) -> Self {
+        assert!(
+            self.sign_ins
+                .as_ref()
+                .filter(|_| self.new_browser.is_some())
+                .is_none_or(|known| known.is_same(&sign_ins)),
+            "TwoFactor: new_browser and sign_ins take the same registry"
+        );
         self.sign_ins = Some(sign_ins);
         self
+    }
+
+    /// Ask an actor without two-factor for a mailed code when they sign in from a browser they
+    /// have not confirmed (D256). Off without this call. The registry the step was built over is
+    /// the one of these flows too ([`sign_ins`](Self::sign_ins)): a change of two-factor or of a
+    /// provider ends the trusted browsers there.
+    ///
+    /// # Panics
+    ///
+    /// When [`sign_ins`](Self::sign_ins) got another registry: it is configuration.
+    #[must_use]
+    #[track_caller]
+    pub fn new_browser(mut self, step: crate::new_browser::NewBrowser<U>) -> Self {
+        let sign_ins = step.registry().clone();
+        self.new_browser = Some(step);
+        self.sign_ins(sign_ins)
     }
 
     /// The store.
@@ -991,17 +1027,7 @@ where
     ///
     /// Cache failures.
     pub async fn reset_lockout(&self, user: &U) -> laravel::Result<()> {
-        let actor = actor_key(user)?;
-        for key in [
-            actor_fails_key(&actor),
-            actor_until_key(&actor),
-            actor_lock_key(&actor),
-            actor_strikes_key(&actor),
-            actor_level_key(&actor),
-        ] {
-            cache::forget(&key).await?;
-        }
-        Ok(())
+        lift_lock(&actor_key(user)?).await
     }
 
     /// Revoke every remembered device of `user` for `reason` (D76 item 5, D138), with what that
@@ -1099,13 +1125,20 @@ where
             }))
     }
 
-    /// Whether a `Location` of a [`sign_in`](Self::sign_in) answer is the challenge page.
-    pub(crate) fn is_challenge_location(&self, location: &str) -> bool {
+    /// The step that a `Location` of a [`sign_in`](Self::sign_in) answer leads to, if any.
+    pub(crate) fn step_of(&self, location: &str) -> Option<NextStep> {
         let path = location
             .split_once("://")
             .and_then(|(_, rest)| rest.find('/').map(|at| &rest[at..]))
             .unwrap_or(location);
-        path == self.challenge_page.as_str()
+        let browser = self.new_browser.as_ref();
+        if path == self.challenge_page.as_str() {
+            Some(NextStep::Challenge)
+        } else if browser.is_some_and(|step| step.is_page(path)) {
+            Some(NextStep::NewBrowser)
+        } else {
+            None
+        }
     }
 
     /// End every other session of `user` and keep this one (D215 item 6, as `confirm` does
@@ -1216,6 +1249,11 @@ where
     /// minutes in the cache and redirects to the challenge page. The answer is the same whether
     /// or not the actor is locked by the throttle (D76: the lock never confirms a password).
     ///
+    /// With [`new_browser`](Self::new_browser) an actor without two-factor goes to the page of
+    /// that step first, unless the browser is known (D256). Call this after a password or a
+    /// provider; after a one-time code to the actor's phone call
+    /// [`sign_in_after_code`](Self::sign_in_after_code).
+    ///
     /// # Errors
     ///
     /// Store, cache and session failures; a server error without `APP_KEY`.
@@ -1227,13 +1265,57 @@ where
         remember: bool,
         fallback: &str,
     ) -> laravel::Result<Response> {
+        self.start_sign_in(request, auth, user, remember, fallback, true)
+            .await
+    }
+
+    /// [`sign_in`](Self::sign_in) after a one-time code sent to the actor was the first factor
+    /// ([`PhoneAuth::verify`](crate::phone::PhoneAuth::verify)): the new-browser step does not ask
+    /// for another one (D256 item 1). The two-factor challenge stays.
+    ///
+    /// # Errors
+    ///
+    /// As [`sign_in`](Self::sign_in).
+    pub async fn sign_in_after_code(
+        &self,
+        request: &Request,
+        auth: &Auth<U>,
+        user: &U,
+        remember: bool,
+        fallback: &str,
+    ) -> laravel::Result<Response> {
+        self.start_sign_in(request, auth, user, remember, fallback, false)
+            .await
+    }
+
+    async fn start_sign_in(
+        &self,
+        request: &Request,
+        auth: &Auth<U>,
+        user: &U,
+        remember: bool,
+        fallback: &str,
+        ask: bool,
+    ) -> laravel::Result<Response> {
         let target = crate::intended_page(request, fallback);
         let enrollment = self.store.enrollment(user).await?;
         let Some(enrollment) = enrollment else {
+            if let Some(step) = &self.new_browser {
+                if !ask {
+                    step.registry().presents_trust(request, user).await?;
+                } else if let Some(answer) =
+                    step.ask(request, user, remember, &target, fallback).await?
+                {
+                    return Ok(answer);
+                }
+            }
             return self
                 .complete(request, auth, user, remember, &target, None)
                 .await;
         };
+        if let Some(step) = &self.new_browser {
+            step.give_way(request, user).await?;
+        }
         if self.device_remembered(request, user).await? {
             return self
                 .complete(request, auth, user, remember, &target, Some(&enrollment))
@@ -1275,6 +1357,46 @@ where
         })
     }
 
+    /// `POST /_xk/auth/browser` (D256): check the mailed code of the new-browser step and sign
+    /// in, as [`NewBrowser::submit`](crate::new_browser::NewBrowser::submit) does without
+    /// two-factor.
+    ///
+    /// # Errors
+    ///
+    /// The `422` answers of the step; without [`new_browser`](Self::new_browser); store, cache and
+    /// session failures.
+    pub async fn confirm_browser(
+        &self,
+        request: &mut Request,
+        auth: &Auth<U>,
+    ) -> laravel::Result<Response> {
+        let Some(step) = &self.new_browser else {
+            return Err(laravel::Error::msg(
+                "TwoFactor::confirm_browser needs TwoFactor::new_browser",
+            ));
+        };
+        let passed = match step.check(request).await? {
+            crate::new_browser::Checked::Answer(response) => return Ok(response),
+            crate::new_browser::Checked::Passed(passed) => passed,
+        };
+        if self.store.enrollment(&passed.user).await?.is_some() {
+            return Err(laravel::Error::msg(
+                "NewBrowserAccounts::enrolled says no for an actor with two-factor",
+            ));
+        }
+        let response = self
+            .complete(
+                request,
+                auth,
+                &passed.user,
+                passed.remember,
+                &passed.target,
+                None,
+            )
+            .await?;
+        step.trusted(request, &passed, response).await
+    }
+
     async fn device_remembered(&self, request: &Request, user: &U) -> laravel::Result<bool> {
         if self.store.remember_device_for().is_none() {
             return Ok(false);
@@ -1296,6 +1418,9 @@ where
         target: &LocalHref,
         enrollment: Option<&Enrollment>,
     ) -> laravel::Result<Response> {
+        if let Some(step) = &self.new_browser {
+            step.discard(request.session()?).await?;
+        }
         // A pending setup of any session ends with this sign-in (D155). Before the login: a
         // failed rotation leaves no session signed in under the old mark.
         cache::put(
@@ -2188,7 +2313,8 @@ pub(crate) async fn step_pending(session: &laravel::session::Session) -> laravel
         Some(id) => cache::has(&challenge_key(&id)).await?,
         None => false,
     } || crate::phone::code_pending(session)
-        || crate::social::flow_pending(session).await?)
+        || crate::social::flow_pending(session).await?
+        || crate::new_browser::pending(session).await?)
 }
 
 fn kept_session(id: &str) -> laravel::Result<String> {
@@ -2261,14 +2387,14 @@ fn lockout_seconds(limits: &TwoFactorLimits, level: i64) -> i64 {
 /// Count one second-factor attempt of `actor` before it is evaluated, so parallel requests
 /// never get more than `limits.max_failures` evaluations a window. `Some(seconds)` when the actor
 /// is locked: the attempt is neither evaluated nor counted.
-async fn reserve_attempt(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<Option<u64>> {
-    let now = now_seconds();
-    let lock = cache::get::<i64>(&actor_lock_key(actor))
-        .await?
-        .filter(|until| *until > now);
-    if let Some(until) = lock {
-        return Ok(Some(seconds_until(until, now)));
+pub(crate) async fn reserve_attempt(
+    limits: &TwoFactorLimits,
+    actor: &str,
+) -> laravel::Result<Option<u64>> {
+    if let Some(seconds) = locked_for(actor).await? {
+        return Ok(Some(seconds));
     }
+    let now = now_seconds();
     let window = limits.window_seconds.seconds();
     let count = cache::increment_or_add(&actor_fails_key(actor), 1, window).await?;
     let until = now + limits.window_seconds;
@@ -2287,6 +2413,44 @@ async fn reserve_attempt(limits: &TwoFactorLimits, actor: &str) -> laravel::Resu
     Ok(None)
 }
 
+/// The seconds left of the lock of `actor`, if there is one.
+pub(crate) async fn locked_for(actor: &str) -> laravel::Result<Option<u64>> {
+    let now = now_seconds();
+    Ok(cache::get::<i64>(&actor_lock_key(actor))
+        .await?
+        .filter(|until| *until > now)
+        .map(|until| seconds_until(until, now)))
+}
+
+/// Forget everything that [`reserve_attempt`] and [`lock_out`] keep of `actor`.
+pub(crate) async fn lift_lock(actor: &str) -> laravel::Result<()> {
+    for key in [
+        actor_fails_key(actor),
+        actor_until_key(actor),
+        actor_lock_key(actor),
+        actor_strikes_key(actor),
+        actor_level_key(actor),
+    ] {
+        cache::forget(&key).await?;
+    }
+    Ok(())
+}
+
+/// Where a right first factor led.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NextStep {
+    /// The two-factor challenge.
+    Challenge,
+    /// The mailed code of D256.
+    NewBrowser,
+}
+
+/// The session's pending challenge gives way to another step.
+pub(crate) fn forget_challenge(session: &laravel::session::Session) {
+    session.forget(SESSION_CHALLENGE);
+    session.forget(SESSION_DEAD_CHALLENGE);
+}
+
 fn seconds_until(until: i64, now: i64) -> u64 {
     u64::try_from((until - now).max(1)).unwrap_or(1)
 }
@@ -2296,7 +2460,7 @@ fn seconds_until(until: i64, now: i64) -> u64 {
 /// locks the actor's checks for [`lockout_seconds`] of the next level. `true` for the one
 /// failure that caused a lockout (the increment is atomic, so parallel failures cannot both
 /// see it).
-async fn lock_out(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<bool> {
+pub(crate) async fn lock_out(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<bool> {
     let memory = LOCKOUT_MEMORY_SECONDS.seconds();
     let strikes = cache::increment_or_add(&actor_strikes_key(actor), 1, memory).await?;
     cache::touch(&actor_strikes_key(actor), memory).await?;
@@ -2315,7 +2479,7 @@ async fn lock_out(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<bool
 /// the next lockout (D191: a successful check clears the count, on the challenge and on
 /// confirm). A lock in force and the lockouts already served stay, so a later lockout still
 /// lengthens.
-async fn clear_failures(actor: &str) -> laravel::Result<()> {
+pub(crate) async fn clear_failures(actor: &str) -> laravel::Result<()> {
     cache::forget(&actor_fails_key(actor)).await?;
     cache::forget(&actor_until_key(actor)).await?;
     cache::forget(&actor_strikes_key(actor)).await?;
@@ -2404,7 +2568,7 @@ pub(crate) fn text(values: &Map<String, Value>, name: &str) -> String {
         .to_owned()
 }
 
-fn flag(values: &Map<String, Value>, name: &str) -> bool {
+pub(crate) fn flag(values: &Map<String, Value>, name: &str) -> bool {
     values.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 

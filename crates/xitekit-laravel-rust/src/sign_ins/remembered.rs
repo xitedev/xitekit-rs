@@ -286,7 +286,7 @@ impl Browser {
     }
 }
 
-fn ttl(until: i64, now: i64) -> Duration {
+pub(super) fn ttl(until: i64, now: i64) -> Duration {
     Duration::from_secs(u64::try_from(until.saturating_sub(now)).unwrap_or(0).max(1))
 }
 
@@ -503,7 +503,8 @@ impl<U: Authenticatable> SignIns<U> {
     pub async fn end_every_sign_in(&self, user: &U) -> laravel::Result<()> {
         let owner = self.owner_of(&serde_json::to_value(user.auth_id())?)?;
         self.0.store.close_unlisted(&owner, closed_ttl()).await?;
-        let ended = self.end_all_but(&owner, "", None).await?;
+        crate::new_browser::end_steps(&owner).await?;
+        let ended = self.end_all_but(&owner, "", None, None).await?;
         if !ended.is_empty() {
             self.report(user, true, ended).await;
         }
@@ -513,8 +514,9 @@ impl<U: Authenticatable> SignIns<U> {
     /// Forget every remembered browser of `user`; the sign-ins of this request's browser go on,
     /// those that other browsers opened by a token end.
     pub(crate) async fn forget_browsers(&self, request: &Request, user: &U) -> laravel::Result<()> {
+        let owner = self.owner_key(user)?;
+        self.forget_trusted(&owner, None).await?;
         if self.remembers() {
-            let owner = self.owner_of(&serde_json::to_value(user.auth_id())?)?;
             let session = request.session()?;
             let handle = session.get::<String>(HANDLE_KEY);
             session.forget(REMEMBERED_KEY);
@@ -1114,6 +1116,30 @@ impl<U: Authenticatable> SignIns<U> {
             .remove_browser(&known.owner, &presented.name)
             .await?;
         Ok(Some(latest.map_or(known, |(_, browser)| browser)))
+    }
+
+    /// Whether the browser of `request` is a live remembered browser of `owner` (D256 item 2). Its
+    /// secret is not replaced; one that was replaced before is reuse, as at a return.
+    pub(super) async fn knows_remembered(
+        &self,
+        request: &Request,
+        user: &U,
+        owner: &str,
+    ) -> laravel::Result<bool> {
+        let Some(presented) = self.presented(request).0 else {
+            return Ok(false);
+        };
+        let Some((_, browser)) = self.browser(&presented.name).await? else {
+            return Ok(false);
+        };
+        if browser.owner != owner {
+            return Ok(false);
+        }
+        if matches!(self.judge(&browser, &presented, now()), Secret::Reused) {
+            self.reused(&browser, &presented.name, None).await?;
+            return Ok(false);
+        }
+        Ok(!self.is_over(&browser, now()) && browser.password == password_digest(user)?)
     }
 
     /// The tick of a sign-in that this request completed.

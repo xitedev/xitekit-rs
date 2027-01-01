@@ -90,7 +90,7 @@ The flows are `xitekit_laravel_rust::phone::PhoneAuth`: the application implemen
 `PhoneAccounts` (find by E.164, create in one step that fails on a taken number, reset the
 password and revoke sessions and tokens, change the number) and an `OtpSender` (its SMS or
 messenger provider; tests use `testing::FakeOtpSender`). The handlers call `request_code`,
-`code_page`, `verify` (then `TwoFactor::sign_in`, so an enrolled actor still gets the D76
+`code_page`, `verify` (then `TwoFactor::sign_in_after_code`, so an enrolled actor still gets the D76
 challenge), `reset_page`, `reset`, and for a number change, after checking `current_password`,
 `request_change` and `confirm_change`. Codes, pending requests and counters live in the cache
 (use `database` or `redis` in production); the session holds only ids. Never log the request
@@ -290,6 +290,54 @@ web.prepend(sign_out);
   host keep apart.
 - A new `APP_KEY` forgets the remembered browsers of actors with two-factor state in their session and, while servers with the old and the new key run side by side, may read a return as a reuse. Nobody else is signed out by it.
 - `rememberedUntil` in the list goes only to renderers on a spec release with D255.
+
+## Confirmation of a new browser (D256)
+
+For actors **without** two-factor: a sign-in from a browser the actor has not confirmed asks for a one-time code sent to
+their verified address. An actor with two-factor gets the challenge below and never this step. It is off unless you build
+a `NewBrowser`. Two-factor is the better protection: who owns the mailbox can reset the password and read the code.
+
+```rust,ignore
+// Needs the registry of active sign-ins: it keeps the trusted browsers and knows the remembered ones.
+let step = NewBrowser::new(MyAccounts, sign_ins.clone(), "/login", "/login/browser");
+let flows = TwoFactor::new(store, "/login", "/two-factor-challenge", "/profile/two-factor")
+    .sign_ins(sign_ins.clone())
+    .new_browser(step.clone());
+
+// Outermost `NoStore`, then `RedirectIfAuthenticated`.
+route.get("/login/browser", ..);              // step.page(&request): the form, or the way to the login page
+route.post(auth::NEW_BROWSER, ..)             // flows.confirm_browser(&mut request, &auth)
+    .middleware(PageForm::new("/login/browser"));
+route.post("/_xk/auth/browser/resend", ..);   // step.resend(&request)
+```
+
+Without `TwoFactor` call `step.sign_in(..)` after the password (`step.sign_in_after_code(..)` after a phone code) and
+`step.submit(..)` on the endpoint.
+
+- **Yours** (`NewBrowserAccounts`): the user by id (`None` when blocked), whether two-factor is on, the verified address,
+  sending the mail, the audit. The mail names the browser (`mail.client`) and the time, says that somebody passed the
+  first step and that whoever did not ask should change the password. No link, no code in the subject.
+- **Before you turn it on** send yourself a test mail. A failing mail lets nobody in from a new browser; known browsers
+  go on working. `NewBrowserEvent::MailFailed` tells you.
+- **Every path counts.** Each sign-in after a password or a provider goes through `TwoFactor::sign_in`, and so must
+  everything else that a password alone opens, such as an endpoint that issues an API token. A provider sign-in that opens
+  the step is `SocialEvent::NewBrowserOpened`. After a phone code call
+  `TwoFactor::sign_in_after_code`: that code is a one-time code already.
+- **Known browsers** are not asked: one with a live remembered browser (D255), and one the actor confirmed with
+  "Trust this device" ticked (30 days, `trust_for`, or `without_trust`). That trust never skips a two-factor
+  challenge, is per actor, and ends with a new password, a change of two-factor or of a provider, a block
+  (`end_every_sign_in`) and its entry in the list of sign-ins.
+- **Limits.** A code has 8 digits, works once and for 10 minutes; an attempt lasts 15 minutes and 5 tries; ten wrong
+  codes in 15 minutes lock the actor's codes, longer each time. One mail a minute, ten an hour, three resends per
+  attempt. The page looks the same whatever happened to the mail.
+- **No verified address**: the actor signs in as before and you are told (`NotAsked`). With `refuse_unverified` they see
+  the page, get no mail, and need the operator's pass.
+- **The way back in.** Call `step.reset_completed(&user)` after a password reset that the actor finished through their own
+  mailbox or phone (for `PhoneAuth` in your `PhoneAccounts::reset_password`): it lifts the lock and the limits. For an actor who gets no mail at all make a console command that
+  prints `step.issue_pass(&user).await?.code()` once: 15 minutes, one sign-in, typed into the same field, together with
+  the password. Never put it behind a route or an MCP tool.
+- The attempts, codes and counters are in the cache: a store every server shares, as for the two-factor challenge.
+- The preset `auth.browser` goes only to renderers on a spec release with D256.
 
 ## Two-factor authentication (D76)
 

@@ -14,7 +14,8 @@
 //! POST /_xk/auth/forgot-password  phone.request_code(&mut req, Purpose::Reset, Map::new())
 //! GET  /login/code                phone.code_page(&req)       -> auth.otp, or back to the number
 //! POST /_xk/auth/code             phone.verify(&mut req)      -> Verified::{SignIn, SignUp}
-//!                                 then two_factor.sign_in(..) (or signed_in), never a bare login
+//!                                 then two_factor.sign_in_after_code(..) (or signed_in), never
+//!                                 a bare login
 //! GET  /reset-password            phone.reset_page(&req)      -> auth.reset with `code`
 //! POST /_xk/auth/reset-password   phone.reset(&mut req)       -> the login page
 //! profile number change           re-authenticate, then phone.request_change(..) and
@@ -529,7 +530,8 @@ struct Pending {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Verified<U> {
-    /// Sign-in by code: sign `U` in through [`TwoFactor::sign_in`](crate::two_factor::TwoFactor::sign_in)
+    /// Sign-in by code: sign `U` in through
+    /// [`TwoFactor::sign_in_after_code`](crate::two_factor::TwoFactor::sign_in_after_code)
     /// (a new session id; an enrolled actor gets the D76 challenge).
     SignIn(U),
     /// A phone sign-up created `U`; signing it in is the application's choice.
@@ -746,7 +748,9 @@ where
     /// `POST` of the reset page: the new password (checked first), then the code of this
     /// session's pending reset. Success sets the password through
     /// [`PhoneAccounts::reset_password`], voids the number's outstanding codes, never signs in
-    /// and ends at the login page with [`PASSWORD_RESET`].
+    /// and ends at the login page with [`PASSWORD_RESET`]. An application with the new-browser step
+    /// (D256) calls [`NewBrowser::reset_completed`](crate::new_browser::NewBrowser::reset_completed)
+    /// in its `reset_password`: this reset is the way out of a lock.
     ///
     /// # Errors
     ///

@@ -50,7 +50,7 @@ use xitekit_core::auth::{
 use xitekit_core::{Form, LocalHref, Toast, ToastType};
 
 use crate::two_factor::{
-    TwoFactor, TwoFactorStore, actor_key, app_key, keyed_hex, now_seconds, random_token,
+    NextStep, TwoFactor, TwoFactorStore, actor_key, app_key, keyed_hex, now_seconds, random_token,
 };
 
 /// How long a flow record and a link intent live (D215 items 2 and 6: at most 10 minutes).
@@ -231,8 +231,14 @@ pub enum SocialEvent {
         /// The provider id.
         provider: String,
     },
+    /// A callback found the actor and opened the step that confirms a new browser with a mailed
+    /// code ([`NewBrowser`](crate::new_browser::NewBrowser), D256).
+    NewBrowserOpened {
+        /// The provider id.
+        provider: String,
+    },
     /// A callback signed the actor in (no two-factor, or a remembered device). After a
-    /// challenge, the application audits the sign-in where the challenge passes.
+    /// challenge or a new-browser step, the application audits the sign-in where that passes.
     SignedIn {
         /// The provider id.
         provider: String,
@@ -1002,19 +1008,16 @@ where
         let response = two_factor
             .sign_in(request, auth, &user, false, &self.home)
             .await?;
-        let challenged = response
+        let step = response
             .headers()
             .get("location")
             .and_then(|location| location.to_str().ok())
-            .is_some_and(|location| two_factor.is_challenge_location(location));
-        let event = if challenged {
-            SocialEvent::ChallengeOpened {
-                provider: config.id.clone(),
-            }
-        } else {
-            SocialEvent::SignedIn {
-                provider: config.id.clone(),
-            }
+            .and_then(|location| two_factor.step_of(location));
+        let provider = config.id.clone();
+        let event = match step {
+            Some(NextStep::Challenge) => SocialEvent::ChallengeOpened { provider },
+            Some(NextStep::NewBrowser) => SocialEvent::NewBrowserOpened { provider },
+            None => SocialEvent::SignedIn { provider },
         };
         self.notify(Some(&user), event).await;
         Ok(response)
