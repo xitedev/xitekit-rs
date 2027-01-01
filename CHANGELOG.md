@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.9.2] - 2027-01-01
+
+- Fixed (XIT-597): the D253 messages have Ukrainian lines (`This password is incorrect.`, `Password confirmation required.`), and the `423` message is sent in the request's language like the other refusals. 1.9.1 sent them in English only; its CI test `every_translated_literal_has_a_line` failed.
+
 ## [1.9.1] - 2026-12-31
 
 On xitekit-spec 1.12.0 (`530ae86`, D253), a patch by the version policy (laravel-rust stays 0.7) although it adds API.
