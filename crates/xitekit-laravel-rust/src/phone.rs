@@ -84,6 +84,11 @@ const SESSION_CODE: &str = "_xk_otp.code";
 const SESSION_RESET: &str = "_xk_otp.reset";
 const SESSION_CHANGE: &str = "_xk_otp.change";
 const SESSION_NUMBERS: &str = "_xk_otp.numbers";
+/// Whether a guest session waits for a code of a sign-in, a sign-up or a reset.
+pub(crate) fn code_pending(session: &laravel::session::Session) -> bool {
+    session.has(SESSION_CODE) || session.has(SESSION_RESET)
+}
+
 /// How long counters of a number outlive its codes, so a void survives every code it voids.
 const GENERATION_SECONDS: i64 = 24 * 60 * 60;
 const DAY_SECONDS: i64 = 24 * 60 * 60;

@@ -10,6 +10,7 @@
 mod agent;
 #[cfg(feature = "sign-ins-redis")]
 mod redis;
+mod remembered;
 mod store;
 
 use std::future::Future;
@@ -31,8 +32,11 @@ use xitekit_core::{Form, LocalHref};
 pub use agent::classify_user_agent;
 #[cfg(feature = "sign-ins-redis")]
 pub use redis::RedisSignIns;
+pub(crate) use remembered::UNJUDGED_KEY;
+pub use remembered::{REMEMBERED_MAX, Remembered, only_session_over};
 pub use store::{MemorySignIns, SignInStore, StoreFuture};
 
+use self::remembered::{Change, Presented, Return};
 use crate::Client;
 use crate::idle::{IDLE_SESSION_KEY, IdleTimeout};
 use crate::two_factor::{
@@ -243,7 +247,10 @@ struct Entry {
     /// The name on the page.
     id: String,
     signed_in_at: Option<i64>,
-    /// The actor proved who they are when it began (not a remember-me cookie).
+    /// When this session began: the sign-in, or the return of a remembered browser.
+    #[serde(default)]
+    opened_at: i64,
+    /// The actor proved who they are when it began (not a remember-me cookie, not a return).
     proved: bool,
     last_active_at: i64,
     written_at: i64,
@@ -251,6 +258,12 @@ struct Entry {
     client: SignInClient,
     /// `None` while the registry has not seen the actor itself: a session from before it.
     password: Option<String>,
+    /// The name of the remembered browser it belongs to, and a digest of the two-factor state
+    /// that the record of the browser has (D255).
+    browser: Option<String>,
+    bound: Option<String>,
+    /// The hard end of a sign-in that a remembered browser came back with (D255 item 2).
+    until: Option<i64>,
 }
 
 impl Entry {
@@ -279,6 +292,22 @@ struct Held {
     entry: Entry,
     user_id: Value,
     impersonated: bool,
+}
+
+/// What [`SignIns::keep`] needs to know of the request and its answer.
+struct After<'a> {
+    presented: Option<&'a Presented>,
+    /// Only the session ended; the remembered browser comes back.
+    stays_remembered: bool,
+}
+
+/// What [`SignIns::keep`] found.
+enum Kept {
+    /// The session must end now.
+    Ended,
+    Same,
+    /// The token of a remembered browser changed.
+    Cookie(Change),
 }
 
 enum Found {
@@ -373,6 +402,7 @@ struct Inner<U> {
     private_addresses: bool,
     on_ended: Option<EndedHook<U>>,
     place: Option<PlaceHook>,
+    remembered: Option<Remembered<U>>,
 }
 
 impl<U> Clone for SignIns<U> {
@@ -414,6 +444,7 @@ impl<U: Authenticatable> SignIns<U> {
             private_addresses: false,
             on_ended: None,
             place: None,
+            remembered: None,
         }))
     }
 
@@ -518,11 +549,57 @@ impl<U: Authenticatable> SignIns<U> {
         let client = Client::of(&request);
         let read_only = matches!(*request.method(), Method::GET | Method::HEAD);
         let seen = self.seen(&request);
+        self.needs_https()?;
+        let (presented, sent) = self.presented(&request);
+        // Where a browser that comes back on the login page goes on to.
+        let wants_page = read_only
+            && client != Client::Json
+            && !self
+                .0
+                .answer
+                .is_passive_request(request.method(), request.path());
+        let framework = self.remembers() && request.cookie(REMEMBER_WEB_COOKIE).is_some();
+        let mut change = Change::Keep;
+        let mut returned = None;
         let held = match self.find(&request, &session, &seen).await? {
-            Found::Ended => return self.0.answer.end(&session, client, read_only),
+            Found::Ended => {
+                let response = self.0.answer.end(&session, client, read_only)?;
+                if sent && wants_page {
+                    session.put(crate::INTENDED, request.full_url());
+                }
+                return Ok(response);
+            }
             Found::Guest => {
                 session.forget(HANDLE_KEY);
-                None
+                if framework {
+                    // The framework's own remember-me signs nobody in beside D255.
+                    auth.logout_current_device().await?;
+                }
+                match self
+                    .come_back(&request, auth, &session, presented.as_ref(), sent, &seen)
+                    .await?
+                {
+                    Return::No => None,
+                    Return::Over => {
+                        change = Change::Remove;
+                        None
+                    }
+                    Return::Back(held, next) => {
+                        change = next;
+                        if let Some(onward) = self.onward(&request) {
+                            if let Some(name) = &held.entry.browser {
+                                self.confirm(&session, name, &held.handle).await;
+                            }
+                            return Ok(self.with_change(no_store(onward), change));
+                        }
+                        returned = held
+                            .entry
+                            .browser
+                            .clone()
+                            .map(|name| (name, held.handle.clone()));
+                        Some(*held)
+                    }
+                }
             }
             Found::Held(held) => {
                 // Before the handler: a parallel request may change the password while it runs,
@@ -539,12 +616,42 @@ impl<U: Authenticatable> SignIns<U> {
         request
             .extensions_mut()
             .insert(Registered(self.0.user_type.clone()));
-        let response = next.run(request).await;
-        if self.keep(auth, &session, held, &seen).await? {
-            Ok(response)
-        } else {
-            self.0.answer.end(&session, client, read_only)
+
+        let wanted = request.full_url();
+        let mut response = next.run(request).await;
+        let after = After {
+            presented: presented.as_ref(),
+            stays_remembered: self.stays_remembered(&response),
+        };
+        let kept = self.keep(auth, &session, held, &seen, &after).await?;
+        if let Some((name, handle)) = &returned {
+            self.confirm(&session, name, handle).await;
         }
+        if after.stays_remembered && sent && wants_page {
+            session.put(crate::INTENDED, wanted);
+        }
+        match kept {
+            Kept::Ended => {
+                response = self.0.answer.end(&session, client, read_only)?;
+                change = Change::Remove;
+            }
+            Kept::Same => {}
+            Kept::Cookie(next) => change = next,
+        }
+        if !sent && matches!(change, Change::Remove) {
+            change = Change::Keep;
+        }
+        if returned.is_some() {
+            response = no_store(response);
+        }
+        if framework {
+            response = response.without_cookie(REMEMBER_WEB_COOKIE);
+        }
+        Ok(if self.remembers() {
+            self.with_change(response, change)
+        } else {
+            response
+        })
     }
 
     fn seen(&self, request: &Request) -> Seen {
@@ -591,6 +698,13 @@ impl<U: Authenticatable> SignIns<U> {
         let (owner, impersonated) = self.owner(session, &user_id)?;
         if let Some(handle) = session.get::<String>(HANDLE_KEY) {
             return Ok(match self.entry(&handle).await? {
+                Some(entry)
+                    if entry.owner == owner
+                        && entry.until.is_some_and(|until| until <= seen.now) =>
+                {
+                    self.close(&owner, &handle).await?;
+                    Found::Ended
+                }
                 Some(entry) if entry.owner == owner => Found::Held(Box::new(Held {
                     handle,
                     entry,
@@ -632,12 +746,16 @@ impl<U: Authenticatable> SignIns<U> {
                     owner: owner.clone(),
                     id: random_id()?,
                     signed_in_at: None,
+                    opened_at: seen.now,
                     proved: false,
                     last_active_at: last_active,
                     written_at: seen.now,
                     address: seen.address,
                     client: seen.client.clone(),
                     password: None,
+                    browser: None,
+                    bound: None,
+                    until: None,
                 };
                 let written = self
                     .0
@@ -670,15 +788,15 @@ impl<U: Authenticatable> SignIns<U> {
         })))
     }
 
-    /// Bring the registry in line with the session after the handler; `false` when the session
-    /// must end now.
+    /// Bring the registry in line with the session after the handler.
     async fn keep(
         &self,
         auth: &Auth<U>,
         session: &Session,
         held: Option<Held>,
         seen: &Seen,
-    ) -> laravel::Result<bool> {
+        after: &After<'_>,
+    ) -> laravel::Result<Kept> {
         // The user the guard accepts, not the id in the session: a stale password fingerprint
         // ends the session here.
         let user = match user_id(session) {
@@ -686,11 +804,19 @@ impl<U: Authenticatable> SignIns<U> {
             None => None,
         };
         let (Some(user), Some(now_id)) = (user, user_id(session)) else {
-            if let Some(held) = held {
-                self.close(&held.entry.owner, &held.handle).await?;
-            }
             session.forget(HANDLE_KEY);
-            return Ok(true);
+            let Some(held) = held else {
+                return Ok(Kept::Same);
+            };
+            self.close(&held.entry.owner, &held.handle).await?;
+            if after.stays_remembered || !self.remembers() {
+                return Ok(Kept::Same);
+            }
+            self.forget_browser_of(&held.entry).await?;
+            if let Some(presented) = after.presented {
+                self.end_presented(presented, None).await?;
+            }
+            return Ok(Kept::Cookie(Change::Remove));
         };
         kept_by_the_server()?;
         let (owner, impersonated) = self.owner(session, &now_id)?;
@@ -703,18 +829,47 @@ impl<U: Authenticatable> SignIns<U> {
             // The application emptied the session to begin or to end an impersonation: still the
             // same sign-in, with its proof and its password tries (D254 item 4).
             session.put(HANDLE_KEY, &held.handle);
+            self.restore(session, &held.entry, impersonated).await?;
             handle = Some(held.handle.clone());
+        } else if let Some(held) = &held
+            && held.impersonated
+            && !impersonated
+            && held.entry.owner == owner
+        {
+            self.restore(session, &held.entry, false).await?;
         }
+        let ticked = self.ticked(session);
         match held {
             Some(held)
                 if held.entry.owner == owner && handle.as_deref() == Some(held.handle.as_str()) =>
             {
-                self.refresh(&user, session, held, &now_id, impersonated, seen)
-                    .await
+                let handle = held.handle.clone();
+                if !self
+                    .refresh(&user, session, held, &now_id, impersonated, seen)
+                    .await?
+                {
+                    return Ok(Kept::Ended);
+                }
+                // Signed in again within the same session.
+                Ok(match ticked {
+                    Some(remember) if !impersonated => Kept::Cookie(
+                        self.start_browser(
+                            session,
+                            &user,
+                            &handle,
+                            after.presented,
+                            remember,
+                            seen,
+                        )
+                        .await?,
+                    ),
+                    _ => Kept::Same,
+                })
             }
             held => {
                 if let Some(held) = held {
                     self.close(&held.entry.owner, &held.handle).await?;
+                    self.forget_browser_of(&held.entry).await?;
                     if handle.as_deref() == Some(held.handle.as_str()) {
                         session.forget(HANDLE_KEY);
                     }
@@ -727,14 +882,31 @@ impl<U: Authenticatable> SignIns<U> {
                          signed in with, and the `impersonator` function must return that user's \
                          `auth_id` as it serializes; the session ends"
                     );
-                    return Ok(false);
+                    return Ok(Kept::Ended);
                 }
                 // A precognitive request is not saved: its session does not exist.
-                if !seen.precognitive && session.get::<String>(HANDLE_KEY).is_none() {
-                    self.register(auth, session, &user, owner, impersonated, seen)
-                        .await?;
+                if seen.precognitive {
+                    return Ok(Kept::Same);
                 }
-                Ok(true)
+                let handle = match session.get::<String>(HANDLE_KEY) {
+                    Some(handle) => handle,
+                    None => {
+                        self.register(auth, session, &user, owner, impersonated, seen)
+                            .await?
+                            .0
+                    }
+                };
+                Ok(Kept::Cookie(
+                    self.start_browser(
+                        session,
+                        &user,
+                        &handle,
+                        after.presented,
+                        ticked == Some(true),
+                        seen,
+                    )
+                    .await?,
+                ))
             }
         }
     }
@@ -755,12 +927,16 @@ impl<U: Authenticatable> SignIns<U> {
             owner: owner.clone(),
             id: random_id()?,
             signed_in_at: Some(seen.now),
+            opened_at: seen.now,
             proved: !impersonated && seen.proved && !auth.via_remember().await?,
             last_active_at: seen.now,
             written_at: seen.now,
             address: seen.address,
             client: seen.client.clone(),
             password: password.clone(),
+            browser: None,
+            bound: None,
+            until: None,
         };
         // First in the session: should the store fail now, the session has a handle without an
         // entry and is over, never one the list does not show.
@@ -810,6 +986,7 @@ impl<U: Authenticatable> SignIns<U> {
             // Back from an impersonation, and the impersonator has another password by now:
             // this sign-in ended with the old one.
             self.close(&before.owner, &handle).await?;
+            self.forget_browser_of(&before).await?;
             return Ok(false);
         }
         let last_active = if self.0.idle {
@@ -822,7 +999,9 @@ impl<U: Authenticatable> SignIns<U> {
         let learned = digest.is_some() && before.password != digest;
         let due = seen.now.saturating_sub(before.written_at) >= WRITE_SECONDS
             || last_active.saturating_sub(before.last_active_at) >= WRITE_SECONDS;
-        if learned || due {
+        let rebound = !impersonated && self.is_rebound(session, &before)
+            || session.has(remembered::UNCONFIRMED_KEY);
+        if learned || due || rebound {
             // Read again: a parallel request may have written since, and only what this request
             // knows better may change. Gone means ended meanwhile, and it stays ended.
             if let Some(mut entry) = self.entry(&handle).await?
@@ -835,6 +1014,8 @@ impl<U: Authenticatable> SignIns<U> {
                 if learned {
                     entry.password = digest;
                 }
+                self.follow(session, user, &handle, &mut entry, impersonated)
+                    .await?;
                 self.0
                     .store
                     .update(&entry.owner, &handle, seal(&entry)?, entry_ttl())
@@ -843,7 +1024,9 @@ impl<U: Authenticatable> SignIns<U> {
         }
         if changed {
             // A new password: this browser stays, every other sign-in is over.
-            let ended = self.end_all_but(&before.owner, &handle).await?;
+            let ended = self
+                .end_all_but(&before.owner, &handle, before.browser.as_deref())
+                .await?;
             if !ended.is_empty() {
                 self.report(user, true, ended).await;
             }
@@ -858,6 +1041,13 @@ impl<U: Authenticatable> SignIns<U> {
             .entry(handle)
             .await?
             .and_then(|sealed| open(&sealed)))
+    }
+
+    async fn forget_browser_of(&self, entry: &Entry) -> laravel::Result<()> {
+        if let Some(name) = &entry.browser {
+            self.forget(&entry.owner, name, None).await?;
+        }
+        Ok(())
     }
 
     /// The readable entries of `owner`.
@@ -912,8 +1102,16 @@ impl<U: Authenticatable> SignIns<U> {
         self.0.store.remove(owner, handle).await
     }
 
-    async fn end_all_but(&self, owner: &str, keep: &str) -> laravel::Result<Vec<EndedSignIn>> {
-        let mut ended = Vec::new();
+    /// End every sign-in and remembered browser of `owner` but the sign-in `keep` and the
+    /// browser `browser`.
+    async fn end_all_but(
+        &self,
+        owner: &str,
+        keep: &str,
+        browser: Option<&str>,
+    ) -> laravel::Result<Vec<EndedSignIn>> {
+        // A browser and its live sign-in are one: none is left of it for the loop below.
+        let mut ended = self.forget_all(owner, browser, Some(keep)).await?;
         for handle in self.0.store.handles(owner).await? {
             if handle == keep {
                 continue;
@@ -922,6 +1120,8 @@ impl<U: Authenticatable> SignIns<U> {
             self.close(owner, &handle).await?;
             ended.extend(entry.as_ref().map(Entry::ended));
         }
+        // Once more: a sign-in that was still completing may have remembered its browser since.
+        self.forget_all(owner, browser, Some(keep)).await?;
         Ok(ended)
     }
 
@@ -945,7 +1145,7 @@ impl<U: Authenticatable> SignIns<U> {
         }
         let handle = session.get::<String>(HANDLE_KEY).unwrap_or_default();
         self.0.store.close_unlisted(&owner, closed_ttl()).await?;
-        let ended = self.end_all_but(&owner, &handle).await?;
+        let ended = self.end_all_but(&owner, &handle, None).await?;
         if !ended.is_empty() {
             self.report(user, true, ended).await;
         }
@@ -1000,51 +1200,74 @@ impl<U: Authenticatable> SignIns<U> {
         second_factor: &impl SecondFactor<U>,
     ) -> laravel::Result<SessionsState> {
         let (handle, current) = self.current(request, auth, user).await?;
+        let password = password_digest(user)?;
         let mut others: Vec<Entry> = self
-            .living(
-                &current.owner,
-                &handle,
-                user,
-                &password_digest(user)?,
-                now(),
-            )
+            .living(&current.owner, &handle, user, &password, now())
             .await?
             .into_iter()
             .map(|(_, entry)| entry)
             .collect();
+        let browsers = self
+            .living_browsers(&current.owner, &password, now())
+            .await?;
+        // A remembered browser without a live sign-in is an item too.
+        for (name, browser) in &browsers {
+            if current.id != browser.id && !others.iter().any(|entry| entry.id == browser.id) {
+                others.push(browser.entry(name));
+            }
+        }
+        let remembered_until = |entry: &Entry| {
+            browsers
+                .iter()
+                .find(|(name, _)| entry.browser.as_ref() == Some(name))
+                .map(|(_, browser)| browser.until)
+        };
         others.sort_by(|a, b| {
             b.last_active_at
                 .cmp(&a.last_active_at)
                 .then_with(|| a.id.cmp(&b.id))
         });
+        // A browser that is coming back right now may have its last sign-in beside the new one.
+        let mut listed = vec![current.id.clone()];
+        others.retain(|entry| {
+            let new = !listed.contains(&entry.id);
+            listed.push(entry.id.clone());
+            new
+        });
         let mut state = SessionsState::new(
             reauth_kind(second_factor, user).await?,
-            self.wire(&current)?,
+            self.wire(&current, remembered_until(&current))?,
             others
                 .iter()
-                .map(|entry| self.wire(entry))
+                .map(|entry| self.wire(entry, remembered_until(entry)))
                 .collect::<laravel::Result<_>>()?,
         );
         state.access_href.clone_from(&self.0.access_href);
         Ok(state)
     }
 
-    /// Whether the idle window or the application's age limit ended `entry` already.
-    fn over(&self, entry: &Entry, now: i64) -> bool {
-        let past = |at: i64, limit: Duration, margin: i64| {
-            let limit = i64::try_from(limit.as_secs()).unwrap_or(i64::MAX / 2);
-            now.saturating_sub(at) > limit.saturating_add(margin)
-        };
-        // The entry's last activity may be a minute behind the session's.
-        (self.0.idle && past(entry.last_active_at, self.0.answer.window(), WRITE_SECONDS))
-            || self.0.max_age.is_some_and(|limit| {
-                entry
-                    .signed_in_at
-                    .is_some_and(|signed_in| past(signed_in, limit, 0))
-            })
+    /// Whether the idle window passed since `last_active_at`, which may be a minute behind the
+    /// session's.
+    fn is_idle(&self, last_active_at: i64, now: i64) -> bool {
+        let window = i64::try_from(self.0.answer.window().as_secs()).unwrap_or(i64::MAX / 2);
+        self.0.idle && now.saturating_sub(last_active_at) > window.saturating_add(WRITE_SECONDS)
     }
 
-    fn wire(&self, entry: &Entry) -> laravel::Result<SignIn> {
+    /// Whether the idle window or the application's age limit ended `entry` already.
+    fn over(&self, entry: &Entry, now: i64) -> bool {
+        let past = |at: i64, limit: Duration| {
+            let limit = i64::try_from(limit.as_secs()).unwrap_or(i64::MAX / 2);
+            now.saturating_sub(at) > limit
+        };
+        self.is_idle(entry.last_active_at, now)
+            || entry.until.is_some_and(|until| until <= now)
+            || (entry.signed_in_at.is_some()
+                && self.0.max_age.is_some_and(|limit| {
+                    past(entry.opened_at.max(entry.signed_in_at.unwrap_or(0)), limit)
+                }))
+    }
+
+    fn wire(&self, entry: &Entry, until: Option<i64>) -> laravel::Result<SignIn> {
         let mut item = SignIn::new(
             &entry.id,
             entry.client.clone(),
@@ -1052,6 +1275,9 @@ impl<U: Authenticatable> SignIns<U> {
         );
         if let Some(at) = entry.signed_in_at {
             item = item.signed_in_at(instant(at)?);
+        }
+        if let Some(until) = until {
+            item = item.remembered_until(instant(until)?);
         }
         if let Some(address) = entry.address {
             item = item.address(address);
@@ -1189,23 +1415,38 @@ impl<U: Authenticatable> SignIns<U> {
             return Ok(forbidden());
         }
         // Looked up among the actor's own sign-ins, never alone.
-        let Some((handle, entry)) = self
-            .living(
-                &current.owner,
-                current_handle,
-                user,
-                &password_digest(user)?,
-                now(),
-            )
+        let password = password_digest(user)?;
+        // More than one while a returning browser replaces its sign-in.
+        let live: Vec<_> = self
+            .living(&current.owner, current_handle, user, &password, now())
             .await?
             .into_iter()
-            .find(|(_, entry)| entry.id == id)
+            .filter(|(_, entry)| entry.id == id)
+            .collect();
+        // By the item's id, not by what the entry says: a browser that returns right now has
+        // another sign-in already.
+        let browsers: Vec<_> = self
+            .living_browsers(&current.owner, &password, now())
+            .await?
+            .into_iter()
+            .filter(|(_, browser)| browser.id == id)
+            .map(|(name, browser)| (browser.entry(&name), name))
+            .collect();
+        let Some(entry) = live
+            .first()
+            .map(|(_, entry)| entry.clone())
+            .or_else(|| browsers.first().map(|(entry, _)| entry.clone()))
         else {
             return Ok(not_found());
         };
         let fresh = self.rotate_remember(request, auth, user).await?;
         let finish = second_factor.end_one(request, user, &fresh).await?;
-        self.close(&current.owner, &handle).await?;
+        for (_, name) in &browsers {
+            self.forget(&current.owner, name, None).await?;
+        }
+        for (handle, _) in &live {
+            self.close(&current.owner, handle).await?;
+        }
         self.report(user, false, vec![entry.ended()]).await;
         Ok(finish(ended()))
     }
@@ -1226,7 +1467,9 @@ impl<U: Authenticatable> SignIns<U> {
             .await?;
         let fresh = self.rotate_remember(request, auth, user).await?;
         let finish = second_factor.end_others(request, &fresh).await?;
-        let sign_ins = self.end_all_but(&current.owner, handle).await?;
+        let sign_ins = self
+            .end_all_but(&current.owner, handle, current.browser.as_deref())
+            .await?;
         self.report(user, true, sign_ins).await;
         Ok(finish(ended()))
     }
@@ -1338,12 +1581,12 @@ fn password_digest<U: Authenticatable>(user: &U) -> laravel::Result<String> {
     ))
 }
 
-fn seal(entry: &Entry) -> laravel::Result<String> {
+fn seal(entry: &impl Serialize) -> laravel::Result<String> {
     laravel::crypt::encrypt_string(&serde_json::to_string(entry)?)
 }
 
 /// `None` for what cannot be read: the sign-in is over then.
-fn open(sealed: &str) -> Option<Entry> {
+fn open<T: serde::de::DeserializeOwned>(sealed: &str) -> Option<T> {
     let entry = laravel::crypt::decrypt_string(sealed)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok());
@@ -1396,5 +1639,7 @@ fn ended() -> Response {
 
 /// The handle of this session's sign-in, for a counter that belongs to it.
 pub(crate) fn handle_of(session: &Session) -> Option<String> {
-    session.get::<String>(HANDLE_KEY)
+    session
+        .get::<String>(remembered::TRIES_KEY)
+        .or_else(|| session.get::<String>(HANDLE_KEY))
 }

@@ -23,7 +23,7 @@ use xitekit_core::SharedProps;
 use xitekit_laravel_rust::IdleTimeout;
 use xitekit_laravel_rust::confirm;
 use xitekit_laravel_rust::sign_ins::{
-    MemorySignIns, RememberMe, SignInStore, SignIns, StoreFuture,
+    MemorySignIns, RememberMe, Remembered, SignInStore, SignIns, StoreFuture,
 };
 use xitekit_laravel_rust::two_factor::{
     DeviceTokenHash, Enrollment, NewEnrollment, RecoveryHash, Totp, TotpSecret, TwoFactor,
@@ -36,6 +36,7 @@ pub const CHROME: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleW
 pub const FIREFOX: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const SECRET: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+const OTHER_SECRET: &str = "MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK";
 
 pub fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
@@ -72,6 +73,20 @@ pub struct World {
     off: AtomicBool,
     /// Without `two_factor::guard`, as an application without these flows.
     unguarded: AtomicBool,
+    /// Browsers are remembered (D255), for how many days.
+    remembering: AtomicUsize,
+    /// The idle end forgets a remembered browser.
+    idle_forgets: AtomicBool,
+    blocked: AtomicBool,
+    /// Another kind of account than `user`.
+    other_kind: AtomicBool,
+    /// User 1 and 3 have another second factor than before.
+    factor: Mutex<Option<bool>>,
+    /// The second factor was set up again, with another secret.
+    other_secret: AtomicBool,
+    reused: AtomicUsize,
+    /// The wait of the next return, between the new secret and the sign-in.
+    pausing: AtomicBool,
     generations: Mutex<HashMap<i64, String>>,
     devices: Mutex<Vec<(i64, String)>>,
     handled: AtomicUsize,
@@ -84,6 +99,7 @@ pub struct World {
     written: Mutex<HashMap<String, String>>,
     instead: Mutex<HashMap<String, String>>,
     meeting: Mutex<Option<(Arc<Barrier>, usize)>>,
+    no_idle: AtomicBool,
 }
 
 impl World {
@@ -108,6 +124,49 @@ impl World {
     /// The store's operation `op` fails from now on; `""` for none.
     pub fn fail(&self, op: &str) {
         op.clone_into(&mut self.failing.lock().unwrap());
+    }
+
+    pub fn without_an_idle_window(&self) {
+        self.no_idle.store(true, Ordering::SeqCst);
+    }
+
+    pub fn idle_forgets(&self, on: bool) {
+        self.idle_forgets.store(on, Ordering::SeqCst);
+    }
+
+    /// Another kind of account, whose ids are the same.
+    pub fn another_kind(&self) {
+        self.other_kind.store(true, Ordering::SeqCst);
+    }
+
+    /// User 1 is blocked.
+    pub fn block(&self) {
+        self.blocked.store(true, Ordering::SeqCst);
+    }
+
+    /// From now on every user has a second factor, or none has.
+    pub fn second_factor(&self, on: bool) {
+        *self.factor.lock().unwrap() = Some(on);
+    }
+
+    /// Everybody's second factor was reset and set up again.
+    pub fn reset_the_factor(&self) {
+        self.other_secret.store(true, Ordering::SeqCst);
+    }
+
+    /// The record of the browser in the store, as it lies there.
+    pub fn record(&self, name: &str) -> String {
+        self.written.lock().unwrap()[name].clone()
+    }
+
+    /// How often the reuse of a secret was told.
+    pub fn reused(&self) -> usize {
+        self.reused.load(Ordering::SeqCst)
+    }
+
+    /// The next return waits for `release` after it replaced the secret; `started` tells.
+    pub fn pause_the_return(&self) {
+        self.pausing.store(true, Ordering::SeqCst);
     }
 
     pub fn writes(&self) -> usize {
@@ -147,7 +206,12 @@ impl World {
     }
 
     fn check(&self, op: &str) -> laravel::Result<()> {
-        if *self.failing.lock().unwrap() == op {
+        let mut failing = self.failing.lock().unwrap();
+        if let Some(next) = failing.strip_prefix("second ").filter(|next| *next == op) {
+            *failing = next.to_owned();
+            return Ok(());
+        }
+        if *failing == op {
             return Err(laravel::Error::msg(format!("the store fails at {op}")));
         }
         Ok(())
@@ -181,7 +245,7 @@ impl World {
 }
 
 /// The memory store with the test's faults.
-struct TestStore(Arc<World>);
+pub struct TestStore(pub Arc<World>);
 
 impl SignInStore for TestStore {
     fn entry<'a>(&'a self, handle: &'a str) -> StoreFuture<'a, Option<String>> {
@@ -249,6 +313,52 @@ impl SignInStore for TestStore {
     fn unlisted_closed<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, bool> {
         self.0.memory.unlisted_closed(owner)
     }
+
+    fn browser<'a>(&'a self, name: &'a str) -> StoreFuture<'a, Option<String>> {
+        Box::pin(async move {
+            self.0.check("browser")?;
+            self.0.memory.browser(name).await
+        })
+    }
+
+    fn create_browser<'a>(
+        &'a self,
+        owner: &'a str,
+        name: &'a str,
+        browser: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, ()> {
+        self.0.note(name, &browser);
+        self.0.memory.create_browser(owner, name, browser, ttl)
+    }
+
+    fn swap_browser<'a>(
+        &'a self,
+        name: &'a str,
+        old: &'a str,
+        browser: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, bool> {
+        Box::pin(async move {
+            self.0.check("swap")?;
+            self.0.meet().await;
+            self.0.note(name, &browser);
+            let swapped = self.0.memory.swap_browser(name, old, browser, ttl).await;
+            if self.0.pausing.swap(false, Ordering::SeqCst) {
+                self.0.started.notify_one();
+                self.0.release.notified().await;
+            }
+            swapped
+        })
+    }
+
+    fn remove_browser<'a>(&'a self, owner: &'a str, name: &'a str) -> StoreFuture<'a, ()> {
+        self.0.memory.remove_browser(owner, name)
+    }
+
+    fn browsers<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, Vec<String>> {
+        self.0.memory.browsers(owner)
+    }
 }
 
 pub struct Users(pub Arc<World>);
@@ -292,7 +402,13 @@ impl TwoFactorStore<User> for Factors {
     }
 
     async fn enrollment(&self, user: &User) -> laravel::Result<Option<Enrollment>> {
-        Ok((user.id == 3).then(|| Enrollment::new(TotpSecret::from_base32(SECRET).unwrap(), 0)))
+        let enrolled = self.0.factor.lock().unwrap().unwrap_or(user.id == 3);
+        let secret = if self.0.other_secret.load(Ordering::SeqCst) {
+            OTHER_SECRET
+        } else {
+            SECRET
+        };
+        Ok(enrolled.then(|| Enrollment::new(TotpSecret::from_base32(secret).unwrap(), 0)))
     }
 
     async fn enable(&self, _: &User, _: NewEnrollment) -> laravel::Result<()> {
@@ -300,6 +416,7 @@ impl TwoFactorStore<User> for Factors {
     }
 
     async fn disable(&self, _: &User) -> laravel::Result<()> {
+        *self.0.factor.lock().unwrap() = Some(false);
         Ok(())
     }
 
@@ -426,6 +543,16 @@ async fn guard(
     flows.guard(&auth, request, next).await
 }
 
+/// First in the group: a sign-out without a session.
+#[laravel::http::middleware]
+async fn sign_out(
+    sign_ins: Inject<SignIns<User>>,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    sign_ins.forget_on_sign_out(request, next).await
+}
+
 fn ok() -> Json<Value> {
     Json(json!({"ok": true}))
 }
@@ -504,6 +631,65 @@ struct ConfirmInput {
 
 fn routes(route: &mut Router) {
     route.post("/login", log_in);
+    for page in ["/login", "/reset-password/abc", "/two-factor"] {
+        route.get(page, async || ok());
+    }
+    route.post("/confirmed", async || ok()).middleware(
+        confirm::RequirePassword::within(minutes(15), |_| false).page("/confirm-password"),
+    );
+    route.get(
+        "/session-settings",
+        async |sign_ins: Inject<SignIns<User>>, request: Request| -> laravel::Result<Json<Value>> {
+            Ok(Json(json!(sign_ins.session_settings(&request)?.is_some())))
+        },
+    );
+    route.post(
+        "/framework-login",
+        async |auth: Auth<User>, users: Inject<Users>| -> laravel::Result<Json<Value>> {
+            auth.login(&users.get(1).expect("a user"))
+                .remember(true)
+                .await?;
+            Ok(ok())
+        },
+    );
+    route.post(
+        "/note",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            request.session()?.put("note", "a stranger's");
+            request.session()?.put("locale", "uk");
+            Ok(ok())
+        },
+    );
+    route.get(
+        "/note",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            let session = request.session()?;
+            Ok(Json(json!([
+                session.get::<String>("note"),
+                session.get::<String>("locale")
+            ])))
+        },
+    );
+    route.post(
+        "/end-every",
+        async |users: Inject<Users>,
+               sign_ins: Inject<SignIns<User>>|
+               -> laravel::Result<Json<Value>> {
+            sign_ins
+                .end_every_sign_in(&users.get(1).expect("a user"))
+                .await?;
+            Ok(ok())
+        },
+    );
+    route.post(
+        "/two-factor/disable",
+        async |auth: Auth<User>,
+               flows: Inject<Flows>,
+               mut request: Request|
+               -> laravel::Result<Response> {
+            flows.action(&mut request, &auth, "disable").await
+        },
+    );
     route.post(
         "/challenge",
         async |auth: Auth<User>,
@@ -641,6 +827,19 @@ impl App {
         Self::on(&world, store, &[("SESSION_DRIVER", driver)]).await
     }
 
+    /// The application with remembered browsers, for 30 days.
+    pub async fn remembering() -> Self {
+        Self::remembering_with(30, false).await
+    }
+
+    pub async fn remembering_with(days: usize, idle_forgets: bool) -> Self {
+        let world = Arc::new(World::default());
+        world.remember_for(days);
+        world.idle_forgets.store(idle_forgets, Ordering::SeqCst);
+        let store = TestStore(Arc::clone(&world));
+        Self::on(&world, store, &[("SESSION_DRIVER", "memory")]).await
+    }
+
     /// The application over `store`; two over the same store are two servers.
     pub async fn on(world: &Arc<World>, store: impl SignInStore, envs: &[(&str, &str)]) -> Self {
         let http = application(world, store, envs);
@@ -732,6 +931,10 @@ impl App {
 }
 
 impl World {
+    pub fn remember_for(&self, days: usize) {
+        self.remembering.store(days, Ordering::SeqCst);
+    }
+
     /// Users 1 to 3 have a password, 4 has none.
     fn seed(&self, hash: &PasswordHash) {
         let mut users = self.users.lock().unwrap();
@@ -752,26 +955,60 @@ static HASH: tokio::sync::OnceCell<PasswordHash> = tokio::sync::OnceCell::const_
 
 fn application(world: &Arc<World>, store: impl SignInStore, envs: &[(&str, &str)]) -> Application {
     let (tokens, events) = (Arc::clone(world), Arc::clone(world));
-    let sign_ins = SignIns::new(
-        store,
-        RememberMe::rotated_by(move |user: User, token: String| {
-            let users = Users(Arc::clone(&tokens));
-            async move {
-                users.update_remember_token(&user, &token).await?;
-                Ok(users.get(user.id).expect("the user"))
-            }
-        }),
-        |session| session.get("impersonator"),
-    )
-    .idle(idle())
-    .max_age(minutes(60 * 24 * 8))
-    .access_href("/profile/access")
-    .place(|_| Some("Testville".to_owned()))
-    .on_ended(move |user: User, ended| {
-        let mut list = events.ended.lock().unwrap();
-        list.push((user.id, ended.others, ended.sign_ins.len()));
-        std::future::ready(Ok(()))
+    let days = world.remembering.load(Ordering::SeqCst);
+    let rotated = RememberMe::rotated_by(move |user: User, token: String| {
+        let users = Users(Arc::clone(&tokens));
+        async move {
+            users.update_remember_token(&user, &token).await?;
+            Ok(users.get(user.id).expect("the user"))
+        }
     });
+    let mut sign_ins = SignIns::new(
+        store,
+        if days > 0 {
+            RememberMe::never()
+        } else {
+            rotated
+        },
+        |session| session.get("impersonator"),
+    );
+    if !world.no_idle.load(Ordering::SeqCst) {
+        sign_ins = sign_ins.idle(idle());
+    }
+    sign_ins = sign_ins
+        .max_age(minutes(60 * 24 * 8))
+        .access_href("/profile/access")
+        .place(|_| Some("Testville".to_owned()))
+        .on_ended(move |user: User, ended| {
+            let mut list = events.ended.lock().unwrap();
+            list.push((user.id, ended.others, ended.sign_ins.len()));
+            std::future::ready(Ok(()))
+        });
+    if world.other_kind.load(Ordering::SeqCst) {
+        sign_ins = sign_ins.user_type("client");
+    }
+    if days > 0 {
+        let (finds, tells) = (Arc::clone(world), Arc::clone(world));
+        let days = Duration::from_secs(days as u64 * 24 * 60 * 60);
+        let mut remembered = Remembered::new(days, move |id: i64| {
+            let world = Arc::clone(&finds);
+            async move {
+                let blocked = id == 1 && world.blocked.load(Ordering::SeqCst);
+                Ok(Users(world).get(id).filter(|_| !blocked))
+            }
+        })
+        .except(["/reset-password/"])
+        .home("/home")
+        .sign_out_path("/logout")
+        .on_reused(move |_, _| {
+            tells.reused.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(Ok(()))
+        });
+        if world.idle_forgets.load(Ordering::SeqCst) {
+            remembered = remembered.idle_forgets();
+        }
+        sign_ins = sign_ins.remembered(remembered);
+    }
     let (users, factors) = (Arc::clone(world), Arc::clone(world));
     let envs: Vec<(String, String)> = [("APP_DEBUG", "false")]
         .iter()
@@ -808,6 +1045,7 @@ fn application(world: &Arc<World>, store: impl SignInStore, envs: &[(&str, &str)
                 web.append(registry);
                 web.append(idle_end);
                 web.append(guard);
+                web.prepend(sign_out);
             });
         })
         .with_routing(|routing, _| {
@@ -854,6 +1092,39 @@ impl Browser {
         self.jar.retain(|name, _| name.contains("remember"));
     }
 
+    /// Only the cookie of a remembered browser is left.
+    pub fn close_it(&mut self) {
+        self.jar.retain(|name, _| name.contains("xk_browser"));
+    }
+
+    /// Its remembered-browser cookie: name and value.
+    pub fn token(&self) -> Option<(String, String)> {
+        let (name, value) = self
+            .jar
+            .iter()
+            .find(|(name, _)| name.contains("xk_browser"))?;
+        Some((name.clone(), value.clone()))
+    }
+
+    pub fn set_token(&mut self, token: (String, String)) {
+        self.jar.insert(token.0, token.1);
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.jar.contains_key(name)
+    }
+
+    /// Open `path` as a page.
+    pub async fn open(&mut self, app: &App, path: &str) -> &TestResponse {
+        let request = app
+            .http
+            .get(path)
+            .header("Accept", "text/html")
+            .header("Sec-Fetch-Mode", "navigate")
+            .header("Sec-Fetch-Dest", "document");
+        self.send(request).await
+    }
+
     pub async fn send(&mut self, request: TestRequest) -> &TestResponse {
         let request = self
             .jar
@@ -878,4 +1149,40 @@ impl Browser {
         }
         self.last.insert(response)
     }
+}
+
+/// Every event and span, as text.
+#[derive(Clone, Default)]
+pub struct Logs(pub Arc<Mutex<String>>);
+
+impl tracing::field::Visit for Logs {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write;
+        writeln!(self.0.lock().unwrap(), "{}={value:?}", field.name()).unwrap();
+    }
+}
+
+impl tracing::Subscriber for Logs {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        span.record(&mut self.clone());
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, values: &tracing::span::Record<'_>) {
+        values.record(&mut self.clone());
+    }
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        event.record(&mut self.clone());
+    }
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
 }

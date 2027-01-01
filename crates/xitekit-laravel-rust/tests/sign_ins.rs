@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Value, json};
-use sign_ins_app::{App, Browser, CHROME, FIREFOX, NEW, RIGHT, call, minutes};
+use sign_ins_app::{App, Browser, CHROME, FIREFOX, Logs, NEW, RIGHT, call, minutes};
 use xitekit_laravel_rust::testing::inertia_visit;
 
 const SESSIONS: &str = "/_xk/profile/sessions";
@@ -922,42 +922,6 @@ async fn no_answer_and_no_log_line_names_a_session() {
         assert!(!text.contains(secret.as_str()), "an answer");
         assert!(!logged.contains(secret.as_str()), "a log line");
     }
-}
-
-/// Every event and span, as text.
-#[derive(Clone, Default)]
-struct Logs(std::sync::Arc<std::sync::Mutex<String>>);
-
-impl tracing::field::Visit for Logs {
-    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        use std::fmt::Write;
-        writeln!(self.0.lock().unwrap(), "{}={value:?}", field.name()).unwrap();
-    }
-}
-
-impl tracing::Subscriber for Logs {
-    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-        true
-    }
-
-    fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-        span.record(&mut self.clone());
-        tracing::span::Id::from_u64(1)
-    }
-
-    fn record(&self, _: &tracing::span::Id, values: &tracing::span::Record<'_>) {
-        values.record(&mut self.clone());
-    }
-
-    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        event.record(&mut self.clone());
-    }
-
-    fn enter(&self, _: &tracing::span::Id) {}
-
-    fn exit(&self, _: &tracing::span::Id) {}
 }
 
 #[laravel::test]

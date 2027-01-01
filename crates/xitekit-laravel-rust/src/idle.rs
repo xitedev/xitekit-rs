@@ -281,7 +281,7 @@ impl IdleTimeout {
         normalized(path).strip_prefix(self.protocol_prefix.as_str())
     }
 
-    fn is_passive_request(&self, method: &Method, path: &str) -> bool {
+    pub(crate) fn is_passive_request(&self, method: &Method, path: &str) -> bool {
         let protocol = matches!(*method, Method::GET | Method::HEAD)
             && self
                 .protocol_rest(path)
@@ -319,6 +319,10 @@ impl IdleTimeout {
             .is_some_and(|last| remaining(last, now, state).is_none_or(|left| left <= 0))
     }
 
+    pub(crate) fn login_path(&self) -> String {
+        self.login_page.as_str().to_owned()
+    }
+
     /// The window.
     pub(crate) fn window(&self) -> Duration {
         self.idle
@@ -336,6 +340,18 @@ impl IdleTimeout {
             .sign_out(session, client, read_only)?
             .without_cookie(REMEMBER_WEB_COOKIE)
             .without_cookie(REMEMBER_COOKIE))
+    }
+
+    /// The session is over, and nothing but the session (D255 item 6).
+    fn idle_end(
+        &self,
+        session: &Session,
+        client: Client,
+        read_only: bool,
+    ) -> laravel::Result<Response> {
+        let mut response = self.sign_out(session, client, read_only)?;
+        crate::sign_ins::only_session_over(&mut response);
+        Ok(response)
     }
 
     fn sign_out(
@@ -398,7 +414,7 @@ impl Middleware for IdleTimeout {
         let now = laravel::now().timestamp().as_second();
         let was_signed_in = signed_in(&session);
         if was_signed_in && self.expired(&session, now) {
-            return self.sign_out(&session, client, read_only);
+            return self.idle_end(&session, client, read_only);
         }
         let keep_alive = self.is_keep_alive(request.method(), request.path());
         let passive_path = !keep_alive && self.is_passive_request(request.method(), request.path());
@@ -413,7 +429,7 @@ impl Middleware for IdleTimeout {
         if !passive {
             session.put(IDLE_SESSION_KEY, now);
         } else if !was_signed_in || !session.has(IDLE_SESSION_KEY) || self.expired(&session, now) {
-            return self.sign_out(&session, client, read_only);
+            return self.idle_end(&session, client, read_only);
         }
         Ok(response)
     }

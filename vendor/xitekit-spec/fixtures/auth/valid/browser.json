@@ -1,0 +1,21 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/browser",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "maxLength": 16,
+      "name": "code",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "auth.browser",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.browser",
+  "values": {
+    "code": ""
+  }
+}

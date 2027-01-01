@@ -281,6 +281,15 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/confirm-with-confirmation.json",
     "auth/invalid/confirm-with-email-other-name.json",
     "auth/invalid/confirm-with-email.json",
+    // D256: the `auth.browser` rules are `check:schema` rules; `Form` rejects them.
+    "auth/invalid/browser-code-value.json",
+    "auth/invalid/browser-other-endpoint.json",
+    "auth/invalid/browser-password-code.json",
+    "auth/invalid/browser-short-code.json",
+    "auth/invalid/browser-trust-text.json",
+    "auth/invalid/browser-with-email.json",
+    "auth/invalid/browser-without-autocomplete.json",
+    "auth/invalid/browser-without-code.json",
     // D254: the rules between the items of a state and its re-authentication field are
     // `check:schema` rules; `Form` rejects them.
     "auth/invalid/profile-sessions-code-value.json",
@@ -486,6 +495,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", Some("twoFactorResponse")) => roundtrip::<xk::auth::TwoFactorResponse>,
         ("auth", Some("consentResponse")) => roundtrip::<xk::auth::ConsentResponse>,
         ("auth", Some("mcpResponse")) => roundtrip::<xk::auth::McpResponse>,
+        ("auth", Some("browserResponse")) => roundtrip::<xk::auth::BrowserResponse>,
         ("auth", Some("sessionsResponse")) => roundtrip::<xk::auth::SessionsResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
@@ -1050,6 +1060,9 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "auth/defs/twoFactorResponse/",
         "auth/invalid/profile-twofactor-",
         "auth/invalid/twofactor-",
+        // Confirmation of a new browser (D256).
+        "auth/defs/browserResponse/",
+        "auth/invalid/browser-",
         // Active sign-ins (D254).
         "auth/defs/sessionsResponse/",
         "auth/invalid/profile-sessions-",

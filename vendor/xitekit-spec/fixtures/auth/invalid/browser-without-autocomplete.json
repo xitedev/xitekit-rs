@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/browser",
+  "fields": [
+    {
+      "inputType": "text",
+      "maxLength": 16,
+      "name": "code",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "name": "remember_device",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "auth.browser",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.browser",
+  "values": {
+    "code": "",
+    "remember_device": true
+  }
+}

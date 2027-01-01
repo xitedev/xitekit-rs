@@ -103,6 +103,14 @@ const RESERVED_PARAMETERS: [&str; 14] = [
 ];
 
 const SESSION_FLOW: &str = "_xk_social.flow";
+/// Whether a guest session is on its way back from a provider.
+pub(crate) async fn flow_pending(session: &laravel::session::Session) -> laravel::Result<bool> {
+    match session.get::<String>(SESSION_FLOW) {
+        Some(id) => Ok(cache::has(&flow_key(&id)).await?),
+        None => Ok(false),
+    }
+}
+
 const SESSION_INTENT: &str = "_xk_social.intent";
 const GOOGLE_ISSUERS: &[&str] = &["https://accounts.google.com", "accounts.google.com"];
 const DETAIL_LIMIT: usize = 200;

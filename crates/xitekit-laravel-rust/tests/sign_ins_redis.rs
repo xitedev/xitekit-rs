@@ -20,6 +20,10 @@ async fn servers() -> Option<(App, App, String)> {
 
 /// The second server has a new application key already, and the first one's as a previous key.
 async fn servers_with(rotated: bool) -> Option<(App, App, String)> {
+    servers_of(Arc::new(World::default()), rotated).await
+}
+
+async fn servers_of(world: Arc<World>, rotated: bool) -> Option<(App, App, String)> {
     let Ok(url) = std::env::var("XK_TEST_REDIS_URL") else {
         eprintln!("skipped: XK_TEST_REDIS_URL is not set");
         return None;
@@ -38,7 +42,6 @@ async fn servers_with(rotated: bool) -> Option<(App, App, String)> {
         ("REDIS_URL", url.as_str()),
         ("CACHE_PREFIX", prefix.as_str()),
     ];
-    let world = Arc::new(World::default());
     let one = App::on(&world, RedisSignIns, &envs).await;
     let new = format!("base64:{}YmI=", "YmJi".repeat(10));
     let mut envs = envs.to_vec();
@@ -211,4 +214,47 @@ async fn a_handle_is_listed_before_its_entry_is_written() {
     assert_eq!(entries(&keys(&one, &prefix).await), 1);
     two.assert_signed_out(&mut half).await;
     two.assert_signed_in(&mut mine).await;
+}
+
+/// Servers that remember browsers (D255).
+#[laravel::test]
+async fn parallel_returns_on_two_servers_make_one_sign_in() {
+    let world = Arc::new(World::default());
+    world.remember_for(30);
+    let Some((one, two, prefix)) = servers_of(world, false).await else {
+        return;
+    };
+    let mut first = one.sign_in_with(1, CHROME, "&remember=1").await;
+    let (_, value) = first.token().unwrap();
+    first.close_it();
+    let mut second = first.copy();
+    let mut late = first.copy();
+    tokio::join!(
+        async {
+            first.open(&one, "/home").await.assert_ok();
+        },
+        async {
+            second.open(&two, "/home").await.assert_ok();
+        },
+    );
+    assert_eq!(first.token(), second.token());
+    assert!(others(&two.page(&mut first).await).is_empty());
+    assert_eq!(one.world.reused(), 0);
+
+    let keys = keys(&one, &prefix).await;
+    for kind in ["xk-sign-in:browser:", "xk-sign-in:browsers:"] {
+        let (_, ttl) = keys.iter().find(|(name, _)| name.contains(kind)).unwrap();
+        assert!(ttl.starts_with("IntegerReply"), "a key that never expires");
+    }
+    let secret = value.split_once('.').unwrap().1;
+    assert!(keys.iter().all(|(name, _)| !name.contains(secret)));
+
+    let mut mine = two.sign_in(1, FIREFOX).await;
+    end(&two, &mut mine, "end-others").await;
+    for browser in [&mut first, &mut second, &mut late] {
+        one.assert_signed_out(browser).await;
+        browser.close_it();
+        browser.open(&one, "/home").await.assert_status(401);
+        assert_eq!(browser.token(), None);
+    }
 }

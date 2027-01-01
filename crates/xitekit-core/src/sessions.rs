@@ -144,6 +144,10 @@ pub struct SignIn {
     /// When the actor signed in; absent for a sign-in from before the server kept the list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signed_in_at: Option<String>,
+    /// This browser is remembered and comes back signed in until then (D255); absent when it is
+    /// not remembered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remembered_until: Option<String>,
     /// The last request that was the actor's activity (not a background one, D244 item 5).
     pub last_active_at: String,
     /// `end` on every sign-in but the current one.
@@ -165,6 +169,7 @@ impl SignIn {
             address: None,
             place: None,
             signed_in_at: None,
+            remembered_until: None,
             last_active_at: last_active_at.into(),
             actions: vec![SignInAction::End],
         }
@@ -199,6 +204,13 @@ impl SignIn {
         self
     }
 
+    /// The hard end of this remembered browser, a UTC instant (D255).
+    #[must_use]
+    pub fn remembered_until(mut self, until: impl Into<String>) -> Self {
+        self.remembered_until = Some(until.into());
+        self
+    }
+
     fn problem(&self) -> Option<String> {
         if !is_sign_in_id(&self.id) {
             return Some(format!(
@@ -215,12 +227,20 @@ impl SignIn {
                  bidirectional characters (D254)"
             ));
         }
-        if [self.signed_in_at.as_ref(), Some(&self.last_active_at)]
+        let instants = [
+            self.signed_in_at.as_ref(),
+            self.remembered_until.as_ref(),
+            Some(&self.last_active_at),
+        ];
+        if instants
             .into_iter()
             .flatten()
             .any(|at| !crate::form::is_instant(at))
         {
-            return Some("sessions: `signedInAt` and `lastActiveAt` are UTC instants".into());
+            return Some(
+                "sessions: `signedInAt`, `rememberedUntil` and `lastActiveAt` are UTC instants"
+                    .into(),
+            );
         }
         let expected: &[SignInAction] = if self.current {
             &[]

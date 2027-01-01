@@ -33,7 +33,7 @@ fn state(others: usize) -> SessionsState {
 
 #[test]
 fn every_valid_page_survives_the_builder_types() {
-    for name in ["", "-code-reauth", "-signin-reauth", "-more"] {
+    for name in ["", "-code-reauth", "-signin-reauth", "-more", "-remembered"] {
         let wire = fixture(&format!("valid/profile-sessions{name}.json"));
         let read: Form = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(serde_json::to_value(&read).unwrap(), wire, "{name}");

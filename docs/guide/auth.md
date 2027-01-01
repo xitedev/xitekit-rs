@@ -226,6 +226,71 @@ route.post("/_xk/profile/sessions/{*path}", ..); // sign_ins.action(&mut request
 - Going back to a version without the registry, a browser that was ended alone and has not come
   back since is signed in again until its session expires.
 
+## Remembered browsers (D255)
+
+"Remember me" of the framework is one token per user: no list shows it, and it cannot be ended
+for one browser. `SignIns::remembered` offers the tick as a **remembered browser** instead: a
+token per browser, in the registry, that signs the browser in again after its session ended. It
+is off without this call.
+
+```rust,ignore
+SignIns::new(RedisSignIns, RememberMe::never(), impersonator) // `never()` is required with it
+    .idle(idle())
+    .remembered(
+        // Nobody for a user who is gone, blocked or may not sign in: the one check before they
+        // are signed in.
+        Remembered::new(Duration::from_secs(30 * 24 * 60 * 60), |id| async move { active_user(id).await })
+            // Pages that an emailed link or a provider leads to.
+            .except(["/reset-password/", "/invitations/", "/auth/callback/"])
+            .home("/dashboard")
+            .sign_out_path("/logout")
+            .on_reused(tell_the_user),
+    )
+
+// Before the session and the CSRF check: signing out forgets the browser also when its session
+// is over. Call it after the rest of the group is set up.
+#[laravel::http::middleware]
+async fn sign_out(sign_ins: Inject<SignIns<User>>, request: Request, next: Next)
+    -> laravel::Result<Response>
+{
+    sign_ins.forget_on_sign_out(request, next).await
+}
+web.prepend(sign_out);
+```
+
+- **The tick.** `TwoFactor::sign_in(.., remember, ..)` does the rest when it has the registry
+  (`TwoFactor::sign_ins`): the token is made after the second factor, never before. A sign-in of
+  your own calls `auth.login(&user)` and then `sign_ins.remember(&request, ticked)`, without
+  `.remember(true)`: the framework's remember-me is not accepted any more, and `forget_on_sign_out` takes its cookie out of every answer. A `TwoFactor` without the registry makes no token.
+- **The return.** Only a page visit returns: not a write, a plain-JSON call, a poll
+  (`IdleTimeout::passive_paths`), a partial reload or a prefetch, and not while a second factor or
+  a code is pending. The session is new and empty but for the wanted page and `locale`
+  (`keep_in_session` for more). On the login page it goes on to the wanted page; name other pages
+  for guests with `guest_pages`.
+- **A copy shows.** Every return replaces the secret in the cookie, and a browser has one live
+  sign-in. Requests that arrive together share it for 60 seconds. A return that failed before its
+  answer went out (the store was silent) leaves the browser the secret and the sign-in it had, also
+  after the minute. Any other older secret forgets the browser, ends its sign-in and calls `on_reused`. An answer that never arrived looks the
+  same, so word the message as "we signed you out to be safe", not as a theft.
+- **What ends it.** The time given to `Remembered::new` (at most 90 days) from the sign-in, which no return moves and activity does not stretch: an application that wants a sign-in every week gives a week. A sign-out, the
+  next sign-in in that browser, a new password (this browser stays), a change of two-factor, a
+  linked or unlinked provider, and both actions of the list. Call `sign_ins.end_every_sign_in(&user)`
+  when you block an account or reset its two-factor.
+- **What does not.** The idle end and the session's own lifetime: the next page signs the browser
+  in again. `Remembered::idle_forgets` makes the idle end final, also for a browser whose session is already gone. A middleware of your own that limits the age of a session calls
+  `sign_ins::only_session_over(&mut response)` on its answer when the browser may come back; without
+  it the browser is forgotten. `SignIns::max_age` counts from the return.
+- **No proof.** After a return a fresh sign-in, a password or a code is asked for as before, and
+  wrong passwords go on counting. It never skips the second factor of a sign-in.
+- **The countdown.** Share `sign_ins.session_settings(&request)?` instead of
+  `IdleTimeout::session_settings`: a remembered browser gets no warning of an end that does not
+  come.
+- The cookie (`__Host-xk_browser_…`) needs HTTPS: with an `http://` `APP_URL` that is not this
+  computer every request fails. `user_type` names the cookie too, so two kinds of account on one
+  host keep apart.
+- A new `APP_KEY` forgets the remembered browsers of actors with two-factor state in their session and, while servers with the old and the new key run side by side, may read a return as a reuse. Nobody else is signed out by it.
+- `rememberedUntil` in the list goes only to renderers on a spec release with D255.
+
 ## Two-factor authentication (D76)
 
 The library holds the flows; the application keeps the data and the policy. It implements

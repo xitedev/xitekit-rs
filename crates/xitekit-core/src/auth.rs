@@ -85,6 +85,10 @@ pub const PROFILE_SESSIONS: &str = "/_xk/profile/sessions";
 /// posts here too.
 pub const CONFIRM_PASSWORD: &str = "/_xk/auth/confirm-password";
 
+/// The code page of a new browser (D256): `POST` with `{code, remember_device?}`, and a plain-JSON
+/// `POST` to `{NEW_BROWSER}/resend`.
+pub const NEW_BROWSER: &str = "/_xk/auth/browser";
+
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
 
@@ -568,6 +572,40 @@ pub fn profile_password() -> Form {
 pub fn confirm_password() -> Form {
     Form::preset(FormPreset::Confirm, "auth.confirm", CONFIRM_PASSWORD)
         .field(password_input("password", "current-password").required())
+}
+
+/// `auth.browser`: the page that asks for the code mailed to an actor without two-factor who
+/// signs in from a browser they have not confirmed (D256). Add the "Trust this device" checkbox
+/// with [`Form::remember_device`]. Title, text, submit and "Send a new code" come from the
+/// renderer's dictionaries (`auth.browser.*`).
+///
+/// The page names nothing of the account, the address the mail went to included. Matches
+/// `fixtures/auth/valid/browser.json`. Send it only to renderers on a spec release with D256.
+///
+/// ```
+/// let form = xitekit_core::auth::new_browser().remember_device();
+/// assert_eq!(form.endpoint, xitekit_core::auth::NEW_BROWSER);
+/// ```
+#[must_use]
+pub fn new_browser() -> Form {
+    Form::preset(FormPreset::Browser, "auth.browser", NEW_BROWSER)
+        .field(
+            Field::input(crate::field::InputType::Text, "code")
+                .autocomplete("one-time-code")
+                .required()
+                .max_length(64),
+        )
+        .value("code", "")
+}
+
+/// The answer of `{NEW_BROWSER}/resend` (`auth.schema.json#/$defs/browserResponse`, D256), always
+/// with `Cache-Control: no-store`. It is the same when a limit kept the mail back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum BrowserResponse {
+    /// A new code was sent if one could be.
+    Sent {},
 }
 
 // The profile-password fixture leaves `trim` out, so this input does too.

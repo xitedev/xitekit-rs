@@ -60,6 +60,35 @@ pub trait SignInStore: Send + Sync + 'static {
 
     /// Whether [`close_unlisted`](Self::close_unlisted) was called for `owner`.
     fn unlisted_closed<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, bool>;
+
+    /// The record of the remembered browser `name` (D255). Names and handles are apart: a
+    /// record is never an entry.
+    fn browser<'a>(&'a self, name: &'a str) -> StoreFuture<'a, Option<String>>;
+
+    /// Add `name` to the browsers of `owner`, **then** write its record.
+    fn create_browser<'a>(
+        &'a self,
+        owner: &'a str,
+        name: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, ()>;
+
+    /// Replace the record of `name` **only if it is exactly `old`**; whether it was. One atomic
+    /// step: of two calls with the same `old` exactly one gets `true`, on every server.
+    fn swap_browser<'a>(
+        &'a self,
+        name: &'a str,
+        old: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, bool>;
+
+    /// Delete the record of `name`, and `name` from the browsers of `owner`.
+    fn remove_browser<'a>(&'a self, owner: &'a str, name: &'a str) -> StoreFuture<'a, ()>;
+
+    /// The browsers of `owner` that have not expired.
+    fn browsers<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, Vec<String>>;
 }
 
 /// Keeps the sign-ins in this process, for tests and a local run: a restart signs everybody
@@ -75,6 +104,8 @@ struct Data {
     handles: HashMap<String, BTreeMap<String, i64>>,
     closed: HashMap<String, i64>,
     unlisted: HashMap<String, i64>,
+    records: HashMap<String, (String, i64)>,
+    browsers: HashMap<String, BTreeMap<String, i64>>,
 }
 
 impl MemorySignIns {
@@ -186,5 +217,65 @@ impl SignInStore for MemorySignIns {
 
     fn unlisted_closed<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, bool> {
         ready(live(self.data().unlisted.get(owner)))
+    }
+
+    fn browser<'a>(&'a self, name: &'a str) -> StoreFuture<'a, Option<String>> {
+        ready(
+            self.data()
+                .records
+                .get(name)
+                .filter(|(_, until)| live(Some(until)))
+                .map(|(record, _)| record.clone()),
+        )
+    }
+
+    fn create_browser<'a>(
+        &'a self,
+        owner: &'a str,
+        name: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, ()> {
+        let mut data = self.data();
+        data.browsers
+            .entry(owner.to_owned())
+            .or_default()
+            .insert(name.to_owned(), until(ttl));
+        data.records.insert(name.to_owned(), (record, until(ttl)));
+        ready(())
+    }
+
+    fn swap_browser<'a>(
+        &'a self,
+        name: &'a str,
+        old: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, bool> {
+        let mut data = self.data();
+        let same = data
+            .records
+            .get(name)
+            .is_some_and(|(held, until)| live(Some(until)) && held == old);
+        if same {
+            data.records.insert(name.to_owned(), (record, until(ttl)));
+        }
+        ready(same)
+    }
+
+    fn remove_browser<'a>(&'a self, owner: &'a str, name: &'a str) -> StoreFuture<'a, ()> {
+        let mut data = self.data();
+        data.records.remove(name);
+        if let Some(browsers) = data.browsers.get_mut(owner) {
+            browsers.remove(name);
+        }
+        ready(())
+    }
+
+    fn browsers<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, Vec<String>> {
+        let mut data = self.data();
+        let browsers = data.browsers.entry(owner.to_owned()).or_default();
+        browsers.retain(|_, until| live(Some(until)));
+        ready(browsers.keys().cloned().collect())
     }
 }

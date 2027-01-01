@@ -88,6 +88,9 @@ wire_enum! {
         /// [`crate::auth::confirm_password`]). Send it only to renderers on a spec release with
         /// D253; an older one gets the same form without a preset.
         Confirm = "auth.confirm",
+        /// The mailed code of a sign-in from a browser the actor has not confirmed (D256,
+        /// [`crate::auth::new_browser`]). Send it only to renderers on a spec release with D256.
+        Browser = "auth.browser",
     }
 }
 
@@ -1283,6 +1286,9 @@ impl Form {
         if preset == FormPreset::Confirm {
             return self.confirm_problem();
         }
+        if preset == FormPreset::Browser {
+            return self.browser_problem();
+        }
         let code_page = preset == FormPreset::Otp || (preset == FormPreset::Reset && one_time);
         if code_page {
             if !named("code").any(|field| {
@@ -1362,6 +1368,44 @@ impl Form {
             return Some("`auth.confirm` posts to /_xk/auth/confirm-password (D253)".into());
         }
         None
+    }
+
+    /// D256: `auth.browser` posts to [`crate::auth::NEW_BROWSER`] and carries `code` (text,
+    /// required, shown, `one-time-code`, a `maxLength` of at least 16) and at most the checkbox
+    /// `remember_device`; nothing that names the account.
+    fn browser_problem(&self) -> Option<String> {
+        let sent = || self.fields.iter().filter(|field| field.is_visible());
+        let shown = |field: &crate::Field| {
+            field.field_type == crate::field::FieldType::Text
+                && matches!(field.input_type, None | Some(crate::InputType::Text))
+                && field.autocomplete.as_deref() == Some("one-time-code")
+                && field.required == Some(true)
+                && field.readonly != Some(true)
+                && field.visible != Some(false)
+                && field.max_length.is_none_or(|length| length >= 16)
+        };
+        let codes: Vec<_> = sent().filter(|field| field.name == "code").collect();
+        if codes.len() != 1 || !shown(codes[0]) {
+            return Some(
+                "`auth.browser` has exactly one `code` input, required and shown, a text input \
+                 with autocomplete one-time-code and a maxLength, if any, of at least 16 (D256)"
+                    .into(),
+            );
+        }
+        let trust = sent()
+            .filter(|field| {
+                field.name == crate::auth::REMEMBER_DEVICE
+                    && field.field_type == crate::field::FieldType::Boolean
+            })
+            .count();
+        if trust > 1 || sent().count() != 1 + trust {
+            return Some(
+                "`auth.browser` carries only `code` and the checkbox `remember_device` (D256)"
+                    .into(),
+            );
+        }
+        (self.endpoint != crate::auth::NEW_BROWSER)
+            .then(|| "`auth.browser` posts to /_xk/auth/browser (D256)".into())
     }
 
     fn is_two_factor_preset(&self) -> bool {
@@ -1542,7 +1586,7 @@ impl Form {
 
     /// Whether `name` is a one-time input: on a two-factor preset form (`auth.twofactor`,
     /// `profile.twofactor`) `code`, `recovery_code` or a `one-time-code` input (D76); on every
-    /// other `auth.*` and `profile.*` form a `one-time-code` input, and `code` on `auth.otp`
+    /// other `auth.*` and `profile.*` form a `one-time-code` input, and `code` on `auth.otp` and `auth.browser`
     /// (D109). Such inputs never carry a value.
     #[must_use]
     pub fn is_one_time_input(&self, name: &str) -> bool {
@@ -1551,7 +1595,7 @@ impl Form {
         };
         let fixed: &[&str] = if self.is_two_factor_preset() {
             &["code", "recovery_code"]
-        } else if preset == FormPreset::Otp {
+        } else if matches!(preset, FormPreset::Otp | FormPreset::Browser) {
             &["code"]
         } else {
             &[]

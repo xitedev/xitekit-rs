@@ -226,6 +226,20 @@
         }
       },
       "additionalProperties": false
+    },
+    "browserResponse": {
+      "title": "BrowserResponse",
+      "description": "D256: JSON answer of `POST /_xk/auth/browser/resend`, always with `Cache-Control: no-store`; the same when a limit or a lock kept the mail back. Without a live attempt the answer is `409` with `common.schema.json#/$defs/errorBody`.",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "const": "sent"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -132,8 +132,8 @@ pub const PASSWORD_INVALID: &str = "The password is incorrect.";
 const SESSION_CHALLENGE: &str = "_xk_2fa.challenge";
 const SESSION_DEAD_CHALLENGE: &str = "_xk_2fa.expired";
 const SESSION_SETUP: &str = "_xk_2fa.setup";
-const SESSION_VERSION: &str = "_xk_2fa.version";
-const SESSION_GENERATION: &str = "_xk_2fa.generation";
+pub(crate) const SESSION_VERSION: &str = "_xk_2fa.version";
+pub(crate) const SESSION_GENERATION: &str = "_xk_2fa.generation";
 /// How long an actor's session generation ([`TwoFactor::end_other_sessions`]) is kept: as long
 /// as a remember-me cookie lives.
 const GENERATION_SECONDS: i64 = 400 * 24 * 60 * 60;
@@ -1304,7 +1304,18 @@ where
             SIGNED_IN_MARK_SECONDS.seconds(),
         )
         .await?;
-        auth.login(user).remember(remember).await?;
+        // A remembered browser (D255) in place of the framework's remember-me.
+        let remember = match &self.sign_ins {
+            Some(sign_ins) if sign_ins.remembers() => {
+                auth.login(user).await?;
+                sign_ins.remember(request, remember)?;
+                false
+            }
+            _ => {
+                auth.login(user).remember(remember).await?;
+                remember
+            }
+        };
         let version = self.version(user, enrollment)?;
         let generation = self.generation(user).await?.map(|(value, _)| value);
         let session = request.session()?;
@@ -1316,6 +1327,7 @@ where
         session.forget(SESSION_DEAD_CHALLENGE);
         session.forget(SESSION_SETUP);
         session.put(SESSION_VERSION, &version);
+        session.forget(crate::sign_ins::UNJUDGED_KEY);
         let response = no_store(crate::signed_in(request, target.clone())?.into_response());
         if !remember {
             return Ok(response.without_cookie(REMEMBER_COOKIE));
@@ -1979,6 +1991,9 @@ where
         }
         self.store.disable(user).await?;
         self.store.forget_devices(user).await?;
+        if let Some(sign_ins) = &self.sign_ins {
+            sign_ins.forget_browsers(request, user).await?;
+        }
         let response = self.rebind(request, user, None).await?;
         self.notify(user, TwoFactorEvent::Disabled).await;
         Ok(response(json_answer(&TwoFactorResponse::Disabled)))
@@ -2091,8 +2106,16 @@ where
         let bound = session
             .get::<String>(SESSION_VERSION)
             .is_some_and(|bound| constant_time_eq(bound.as_bytes(), version.as_bytes()));
+        // A browser that came back brings the state its sign-in passed (D255 item 3): with any
+        // other it is over, also when the actor has no second factor now. It may have come back in
+        // an earlier request, on a page without this guard.
+        let came_back = session.has(crate::sign_ins::UNJUDGED_KEY);
+        if bound && came_back {
+            session.forget(crate::sign_ins::UNJUDGED_KEY);
+        }
         if !bound {
-            if enrollment.is_some() && !remembered {
+            let other_state = came_back && session.get::<String>(SESSION_VERSION).is_some();
+            if other_state || enrollment.is_some() && !remembered {
                 // End only this session: `Auth::logout` would rotate the remember token and
                 // sign the actor out of every device, which a stale session must not be able
                 // to do.
@@ -2157,6 +2180,15 @@ where
             )
         })
     }
+}
+
+/// Whether the guest session waits for a further step of a sign-in.
+pub(crate) async fn step_pending(session: &laravel::session::Session) -> laravel::Result<bool> {
+    Ok(match session.get::<String>(SESSION_CHALLENGE) {
+        Some(id) => cache::has(&challenge_key(&id)).await?,
+        None => false,
+    } || crate::phone::code_pending(session)
+        || crate::social::flow_pending(session).await?)
 }
 
 fn kept_session(id: &str) -> laravel::Result<String> {

@@ -2209,7 +2209,7 @@ fn render_page_form_error(
 
 /// The session key under which laravel-rust's `Authenticate` remembers the page a guest asked
 /// for (Laravel's `url.intended`; `laravel-rust-http-0.7.0/src/auth/mod.rs:205`).
-const INTENDED: &str = "url.intended";
+pub(crate) const INTENDED: &str = "url.intended";
 
 /// Where to send a user after an auth step: the page they asked for before being sent to log
 /// in, or else `fallback`. Use it instead of `Redirect::intended`:

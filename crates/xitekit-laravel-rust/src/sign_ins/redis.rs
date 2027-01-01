@@ -5,12 +5,14 @@ use std::time::Duration;
 use laravel::redis::client::{ExistenceCheck, SetExpiry, SetOptions};
 use laravel::redis::{Commands, Connection};
 
+use super::REMEMBERED_MAX;
 use super::store::{SignInStore, StoreFuture};
 
 /// Keeps the sign-ins on the session's own Redis connection (`SESSION_CONNECTION`) under the
 /// cache prefix, as laravel-rust 0.7 keeps the sessions, so clearing the cache signs nobody
 /// out: one key per sign-in, which expires by itself, and one sorted set of handles per user.
-/// No scripts and no command over two keys, so a cluster works. The keys have a `:`, which no
+/// No command over two keys, so a cluster works, and one script over one key (`EVAL`), which
+/// replaces the record of a remembered browser (D255). The keys have a `:`, which no
 /// session id has.
 ///
 /// Redis must not evict (`maxmemory-policy noeviction`, as for sessions): a lost entry signs
@@ -47,20 +49,24 @@ fn expires(ttl: Duration, only: Option<ExistenceCheck>) -> SetOptions {
 
 /// Put `handle` into the owner's set with the time it expires at, and drop what expired long
 /// ago (an hour, so that clocks may differ). The set itself never expires before its members:
-/// every writer uses the same `ttl`, and the last write moves the expiry furthest.
-async fn enlist(owner: &str, handle: &str, ttl: Duration) -> laravel::Result<()> {
-    let set = key("of", owner);
+/// `keep` is the longest `ttl` of any writer of the set.
+async fn enlist(set: &str, handle: &str, ttl: Duration, keep: Duration) -> laravel::Result<()> {
     let seconds = i64::try_from(ttl.as_secs()).unwrap_or(i64::MAX / 2);
     let mut redis = connection()?;
     redis
-        .zadd(&set, handle, now().saturating_add(seconds))
+        .zadd(set, handle, now().saturating_add(seconds))
         .await?;
-    redis.expire(&set, seconds.saturating_add(3600)).await?;
+    let keep = i64::try_from(keep.as_secs()).unwrap_or(i64::MAX / 2);
+    redis.expire(set, keep.saturating_add(3600)).await?;
     redis
-        .zrembyscore(&set, "-inf", now().saturating_sub(3600))
+        .zrembyscore(set, "-inf", now().saturating_sub(3600))
         .await?;
     Ok(())
 }
+
+/// Compare the record with the one that was read, and replace it: one atomic step.
+const SWAP: &str = "if redis.call('GET', KEYS[1]) == ARGV[1] then \
+    redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) return 1 end return 0";
 
 async fn write(
     handle: &str,
@@ -87,7 +93,7 @@ impl SignInStore for RedisSignIns {
         ttl: Duration,
     ) -> StoreFuture<'a, bool> {
         Box::pin(async move {
-            enlist(owner, handle, ttl).await?;
+            enlist(&key("of", owner), handle, ttl, ttl).await?;
             write(handle, entry, ttl, ExistenceCheck::NX).await
         })
     }
@@ -100,7 +106,7 @@ impl SignInStore for RedisSignIns {
         ttl: Duration,
     ) -> StoreFuture<'a, bool> {
         Box::pin(async move {
-            enlist(owner, handle, ttl).await?;
+            enlist(&key("of", owner), handle, ttl, ttl).await?;
             write(handle, entry, ttl, ExistenceCheck::XX).await
         })
     }
@@ -146,5 +152,61 @@ impl SignInStore for RedisSignIns {
 
     fn unlisted_closed<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, bool> {
         Box::pin(async move { Ok(connection()?.exists(key("unlisted", owner)).await?) })
+    }
+
+    fn browser<'a>(&'a self, name: &'a str) -> StoreFuture<'a, Option<String>> {
+        Box::pin(async move { Ok(connection()?.get(key("browser", name)).await?) })
+    }
+
+    fn create_browser<'a>(
+        &'a self,
+        owner: &'a str,
+        name: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, ()> {
+        Box::pin(async move {
+            enlist(&key("browsers", owner), name, ttl, REMEMBERED_MAX).await?;
+            connection()?
+                .set_options(key("browser", name), record, expires(ttl, None))
+                .await?;
+            Ok(())
+        })
+    }
+
+    fn swap_browser<'a>(
+        &'a self,
+        name: &'a str,
+        old: &'a str,
+        record: String,
+        ttl: Duration,
+    ) -> StoreFuture<'a, bool> {
+        Box::pin(async move {
+            let swapped: i64 = connection()?
+                .eval(SWAP)
+                .key(key("browser", name))
+                .arg(old)
+                .arg(record)
+                .arg(milliseconds(ttl))
+                .await?;
+            Ok(swapped == 1)
+        })
+    }
+
+    fn remove_browser<'a>(&'a self, owner: &'a str, name: &'a str) -> StoreFuture<'a, ()> {
+        Box::pin(async move {
+            let mut redis = connection()?;
+            redis.del(key("browser", name)).await?;
+            redis.zrem(key("browsers", owner), name).await?;
+            Ok(())
+        })
+    }
+
+    fn browsers<'a>(&'a self, owner: &'a str) -> StoreFuture<'a, Vec<String>> {
+        Box::pin(async move {
+            Ok(connection()?
+                .zrangebyscore(key("browsers", owner), now(), "+inf")
+                .await?)
+        })
     }
 }

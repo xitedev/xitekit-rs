@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.12.0` at `35fcef4` (`spec.lock`, D35–D254) |
+| Pinned spec | `1.12.0` at `1f83ddf` (`spec.lock`, D35–D256) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.7 |
 
 Released: 1.6.0 (tag `v1.6.0`, the spec 1.5 set, D241–D243, with the new crate `xitekit-mcp`), after 1.0.0 to 1.5.0; 1.6.1 (a PageForm redirect fix) and 1.6.2 (spec 1.6.0, D244 idle-session warning, XIT-550/551) are released; 1.6.3 (a MediaField rollback fix, XIT-547), 1.7.0 (laravel-rust 0.4, XIT-553) and 1.7.1 (spec 1.7.0, D245–D247 export, saved views, ordering, XIT-556/558) are released; 1.7.2 (spec 1.9.0, D248 development MCP server, D249 change log, typed column references, XIT-565/570/573/576) was tagged but its release check failed on the facade, so it was never published; 1.7.3 (the facade `database-*` driver features, same content) is released; 1.8.0 (laravel-rust 0.5, XIT-579) is released; 1.8.1 (server texts in the request's language, XIT-580) is released; 1.8.2 (runtime media disks and named activity logs on the newer spatie crates, XIT-581) is released; 1.8.3 (spec 1.10.0, D250, XIT-583; client documents with other grant types, XIT-585) is released; 1.9.0 (laravel-rust 0.7, XIT-595; D251 command icons, XIT-590; D252 date locale, XIT-594) is released; 1.9.1 (spec 1.12.0, D253 password confirmation, XIT-597) is released; 1.9.2 (Ukrainian lines for the D253 messages) is prepared, not tagged. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
@@ -228,6 +228,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-164 | A client metadata document may list grant and response types this server does not have, as long as ours are among them; release 1.8.3 | P1 | RS-152 | XIT-585 |
 | RS-165 | laravel-rust 0.7 (0.6 skipped): dependency range, docs and canary; the demo checks passwords itself because `Auth::validate` now throttles logins (gap 25); release 1.9.0 | P1 | laravel-rust 0.7 | XIT-595 |
 | RS-166 | Active sign-ins in the profile (D254): the registry `SignIns` with its Redis and memory stores, `profile.sessions` state and calls, failed passwords counted per actor and sign-in, demo page; brief below | P1 | spec D254 | XIT-600 |
+| RS-167 | Remembered browsers (D255): one token per browser in the registry of sign-ins, rotation with reuse detection, every end of it, sign-out without a session; brief below | P1 | RS-166 | XIT-603 |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
@@ -1511,3 +1512,32 @@ Opera, Samsung Internet; Windows, macOS, Linux, Android, iOS, ChromeOS; anything
 ### Order
 
 Spec, then xitekit-rs and xitekit-vue, then one release of each. Sonnet reviews all, Fable the security of parts 1 and 2.
+
+## RS-167 — Remembered browsers (XIT-603)
+
+> **Status:** Done, unreleased. The contract is spec D255; the guide is `docs/guide/auth.md`, "Remembered browsers".
+
+### Problem
+
+The framework's remember-me is one token per user, in clear in the database and valid for 400 days. It is in no list, cannot
+be ended for one browser, and a copy of it is never noticed.
+
+### Goal
+
+The tick "Remember me" keeps one browser signed in for a fixed time after its session ended. The list of RS-166 shows it
+and ends it. Off unless the application turns it on.
+
+### Scope
+
+- `SignIns::remembered(Remembered)`: token, return, rotation, ends, in the middleware of the registry. One record per browser
+  in the same store, sealed, replaced only by an atomic compare-and-set (`SignInStore::swap_browser`).
+- `TwoFactor::sign_in` passes the tick on and never uses the framework's remember-me beside it; its guard ends a returned
+  session whose two-factor state is another one.
+- `SignIns::forget_on_sign_out`, a middleware before the session and the CSRF check.
+- Side: all general. The application's: who may sign in, which pages are excepted, how long.
+
+### Security
+
+The denial tests are the list of XIT-602 in the spec's backlog: `tests/remembered_browsers.rs`, and two servers over one
+Redis in `tests/sign_ins_redis.rs`. Order of every end: the marker under the name first, then the sign-in of the record, then
+the record; a return writes its sign-in and looks for the marker after it.

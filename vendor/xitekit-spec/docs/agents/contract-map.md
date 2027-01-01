@@ -226,3 +226,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D252 | A formatting locale and numeric dates (XIT-592) | `schema/dashboard.schema.json`, `schema/shared-props.schema.json` | – | – |
 | D253 | Password confirmation before a protected call (XIT-596) | `schema/form.schema.json`, `schema/shared-props.schema.json` | – | 4 |
 | D254 | Active sign-ins in the profile (`profile.sessions`) (XIT-599) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 11 |
+| D255 | A remembered browser (XIT-602) | `schema/form.schema.json` | – | 1 |
+| D256 | Confirmation of a new browser (`auth.browser`) (XIT-605) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 8 |

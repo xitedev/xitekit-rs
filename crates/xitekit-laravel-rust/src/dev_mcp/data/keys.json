@@ -78,6 +78,7 @@
     "redirectHost",
     "reference",
     "remaining",
+    "rememberedUntil",
     "request",
     "retryAfter",
     "rows",

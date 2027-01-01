@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/browser",
+  "fields": [
+    {
+      "name": "remember_device",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "auth.browser",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.browser",
+  "values": {
+    "remember_device": true
+  }
+}
