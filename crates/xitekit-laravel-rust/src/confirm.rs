@@ -227,7 +227,7 @@ fn json_refusal(status: StatusCode, message: &str) -> Response {
 
 /// The `423` of D253 item 1.
 pub fn confirm_required() -> Response {
-    let mut response = json_refusal(StatusCode::LOCKED, CONFIRM_REQUIRED_MESSAGE);
+    let mut response = json_refusal(StatusCode::LOCKED, &crate::tr(CONFIRM_REQUIRED_MESSAGE));
     response.headers_mut().insert(
         header::HeaderName::from_static(CONFIRM_HEADER),
         header::HeaderValue::from_static("password"),
