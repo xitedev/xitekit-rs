@@ -60,7 +60,8 @@ as `xitekit::laravel_rust`). All four carry the workspace version.
       `## [X] - YYYY-MM-DD` with the tag's day.
    2. `scripts/check-all.sh` and `bash scripts/check-release.sh vX` green; start `CI` on the
       commit and check every required job.
-   3. Tag `vX` on that commit (the owner's word) and push the tag.
+   3. Tag `vX` on that commit (the owner's word) and push the tag. The tagged commit must not say
+      `[skip ci]`: GitHub then skips the tag's workflow too.
    4. Before approving the `publish` job of `release` in the `crates-io` environment, confirm
       the run's commit is the commit on `main` that CI was green on: crates.io checks the
       repository, workflow and environment, not the tag or branch, so the approval decides
