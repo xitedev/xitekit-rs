@@ -1,8 +1,8 @@
 # Release preparation (crates.io)
 
 Nothing here is done without the owner's word for that action: no tag, no GitHub Release, no
-`cargo publish`, no reserved crate name, no approval of a `release.yml` run. This file lists
-what is ready and what the owner decides, so a release is a short, checked sequence.
+`cargo publish`, no reserved crate name. A pushed tag publishes without a further question, so the word for the
+tag is the word for the publish. This file lists what is ready and what the owner decides, so a release is a short, checked sequence.
 
 Four crates are published: `xitekit-core`, `xitekit-mcp` (the MCP tool kit, from the release
 after 1.5.0; the adapter's `mcp` feature requires it), `xitekit-laravel-rust` and the facade
@@ -62,10 +62,10 @@ as `xitekit::laravel_rust`). All four carry the workspace version.
       commit and check every required job.
    3. Tag `vX` on that commit (the owner's word) and push the tag. The tagged commit must not say
       `[skip ci]`: GitHub then skips the tag's workflow too.
-   4. Before approving the `publish` job of `release` in the `crates-io` environment, confirm
-      the run's commit is the commit on `main` that CI was green on: crates.io checks the
-      repository, workflow and environment, not the tag or branch, so the approval decides
-      which commit is published. Push one release tag at a time.
+   4. Before pushing the tag, confirm its name and that it points at the commit on `main` that
+      the checks were green on. The push is the last step a person takes: `publish` starts when
+      `check` passes, because the `crates-io` environment has no required reviewer (2027-01-02),
+      and a published version cannot be replaced, only yanked. Push one release tag at a time.
    5. A GitHub Release with the `CHANGELOG.md` section, by hand (the workflow does not make one).
 
 ## Automated publishing (trusted publishing)
@@ -78,7 +78,7 @@ workflow"):
   `CHANGELOG.md` heading), `scripts/check-package.sh`, then
   `cargo publish --workspace --dry-run --locked`, which packs the four crates and builds each
   against the packed crates of the same version.
-- **publish** (environment `crates-io`, waits for the owner's approval): checks the same commit
+- **publish** (environment `crates-io`, starts by itself when `check` passes): checks the same commit
   again, asks crates.io read-only whether each version exists (`200` skip, `404` publish, any
   other answer stops the job), takes a crates.io token through
   `rust-lang/crates-io-auth-action`, then publishes `xitekit-core`, `xitekit-mcp`,
@@ -93,8 +93,8 @@ workflow"):
   `rust-toolchain.toml` channel from `static.rust-lang.org`), cargo, the sha256-pinned `jq` and
   this repository's scripts.
 - `check` refuses a tag whose commit is not on `main`. It is an accident guard only: a tag
-  pointing elsewhere could carry a changed `release.yml`, so the approver's check (step 7.4)
-  and the tag ruleset below are what hold.
+  pointing elsewhere could carry a changed `release.yml`, so the check before the push
+  (step 7.4) and the settings below are what hold.
 - The first version of every **new** crate name is published by hand (a trusted publisher
   needs an existing crate), then its trusted publisher is added like the others.
 - `xitekit-mcp` is such a new name: before the first tag that carries it, the owner publishes
@@ -105,12 +105,13 @@ workflow"):
 ### Owner setup (once, before the next release tag)
 
 Create the environment before pushing a tag: a tag that runs the workflow first makes GitHub
-create `crates-io` without a reviewer.
+create `crates-io` without any protection.
 
 1. Done: 1.0.0 published by hand (step 5 above).
-2. GitHub environment `crates-io` (Settings → Environments): required reviewer the owner,
-   "Prevent self-review" off (the owner approves their own tag); deployment branches and tags:
-   selected, tag pattern `v*`.
+2. GitHub environment `crates-io` (Settings → Environments): deployment branches
+   and tags: selected, tag pattern `v*`. Recommended, not set on 2027-01-02: a required reviewer
+   (the owner, "Prevent self-review" off). With one, `publish` waits for an approval, and the
+   approver confirms the run's commit first.
 3. crates.io → each crate (`xitekit-core`, `xitekit-mcp`, `xitekit-laravel-rust`, `xitekit`) → Settings →
    Trusted Publishing → Add → GitHub: owner `xitedev`, repository `xitekit-rs`, workflow `release.yml`,
    environment `crates-io`.
@@ -127,8 +128,8 @@ create `crates-io` without a reviewer.
   the owner released 1.0).
 - Who publishes, and from where: a crates.io token belongs to the owner and never to this
   repository or its CI. No lasting token is stored anywhere in CI: `release.yml` gets a
-  crates.io token through OIDC (trusted publishing) that lives 30 minutes, only after the owner
-  approves the `publish` job, and is revoked when the job ends. The owner's own token is used
+  crates.io token through OIDC (trusted publishing) that lives 30 minutes, only for the
+  `publish` job of a pushed tag, and is revoked when the job ends. The owner's own token is used
   only for the first version of a new crate name.
 - The placeholder crate `xitekit` `0.0.0` becomes the facade (owner 2026-12-09): from 1.1.0 it
   re-exports `xitekit-core` and, with the feature `laravel-rust`, the adapter as

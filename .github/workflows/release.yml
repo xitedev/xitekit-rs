@@ -13,12 +13,12 @@ name: release
 #
 # Safety:
 # - check (no id-token) runs every release check, packs the four crates and builds them from their
-#   packages; publish (the only job that can mint the OIDC token) waits for the owner's approval
-#   in the crates-io environment, checks the same commit again and publishes with --no-verify,
+#   packages; publish (the only job that can mint the OIDC token) starts when check passes
+#   (the crates-io environment has no required reviewer, 2027-01-02), checks the same commit again and publishes with --no-verify,
 #   so no dependency code (build scripts, proc macros) runs in that job: only rustup, cargo, the
 #   sha256-pinned jq and this repository's scripts;
-# - check refuses a tag whose commit is not on main (an accident guard; the approver still
-#   confirms the run's commit, docs/release.md);
+# - check refuses a tag whose commit is not on main (an accident guard; whoever pushes
+#   the tag confirms its commit first, docs/release.md);
 # - a version already on crates.io is skipped, so a re-run after a partial publish finishes the
 #   rest; any other answer from crates.io fails the job;
 # - both jobs run in the CI image pinned by digest; third-party actions pinned to full commit

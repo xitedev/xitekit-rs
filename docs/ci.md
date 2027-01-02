@@ -147,12 +147,12 @@ OIDC, lives 30 minutes and is revoked after the job.
 | Job | Permissions | Runs |
 |---|---|---|
 | check | `contents: read` | the tagged commit is on `main`, `scripts/check-release.sh <tag>`, `scripts/check-package.sh`, `cargo publish --workspace --dry-run --locked` |
-| publish | `contents: read`, `id-token: write`; environment `crates-io` (owner approval) | `scripts/check-release.sh <tag>` again; per crate a read-only crates.io lookup (`200` skip, `404` publish, else fail); `rust-lang/crates-io-auth-action` (v1.0.6, pinned by SHA); `cargo publish --no-verify` of `xitekit-core`, `xitekit-mcp`, `xitekit-laravel-rust`, `xitekit` in that order, each after the crates it requires are in the index (`scripts/wait-for-index.sh`) |
+| publish | `contents: read`, `id-token: write`; environment `crates-io` (no required reviewer on 2027-01-02, so it starts when `check` passes) | `scripts/check-release.sh <tag>` again; per crate a read-only crates.io lookup (`200` skip, `404` publish, else fail); `rust-lang/crates-io-auth-action` (v1.0.6, pinned by SHA); `cargo publish --no-verify` of `xitekit-core`, `xitekit-mcp`, `xitekit-laravel-rust`, `xitekit` in that order, each after the crates it requires are in the index (`scripts/wait-for-index.sh`) |
 
 `concurrency: release` never cancels a running release, but GitHub keeps only one pending run
 per group: push one release tag at a time. `check` also refuses a tag whose commit is not on
 `main` (it fetches `main`). Create the `crates-io` environment
-(required reviewer, tag pattern `v*`) before the first release tag: a workflow that names a
+(tag pattern `v*`; a required reviewer is recommended, `docs/release.md`) before the first release tag: a workflow that names a
 missing environment makes GitHub create it without protection. No job has `contents: write`;
 the GitHub Release stays a manual step.
 
